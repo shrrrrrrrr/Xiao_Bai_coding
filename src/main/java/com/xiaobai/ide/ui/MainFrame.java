@@ -709,13 +709,20 @@ public final class MainFrame extends JFrame {
             editorTabs.save(editor);
         }
         RunDebugService service = IdeServices.orNull(RunDebugService.class);
+        java.util.List<Path> sources = collectJavaSources();
+        Path outputDir = getProjectRoot() == null ? null
+                : getProjectRoot().resolve("build").resolve("classes");
         RunDebugService.RunConfiguration configuration = new RunDebugService.RunConfiguration(
                 getProjectRoot(), file, guessMainClass(file),
-                file == null ? getProjectRoot() : file.getParent(), "");
+                file == null ? getProjectRoot() : file.getParent(), "", sources, outputDir);
         if (service != null) {
             toolWindow.selectConsole();
             mainSplit.setDividerLocation(getHeight() - 260);
             if (debug) {
+                if (!service.supportsDebug()) {
+                    statusBar.showMessage("运行模块暂不支持调试（RunDebugService.supportsDebug() 返回 false）", true);
+                    return;
+                }
                 service.debug(configuration);
             } else {
                 service.run(configuration);
@@ -749,6 +756,25 @@ public final class MainFrame extends JFrame {
                 + " 行），已通过 RunDebugService 接口传递", false);
     }
 
+    /** 收集项目内的 Java 源文件，交给运行模块编译。 */
+    private java.util.List<Path> collectJavaSources() {
+        java.util.List<Path> sources = new java.util.ArrayList<Path>();
+        if (config == null) {
+            return sources;
+        }
+        for (JavaEditor editor : editorTabs.getEditors()) {
+            if (editor.getFile() != null && editor.getFile().toString().endsWith(".java")) {
+                sources.add(editor.getFile());
+            }
+        }
+        for (Path file : config.listJavaFiles()) {
+            if (!sources.contains(file)) {
+                sources.add(file);
+            }
+        }
+        return sources;
+    }
+
     /** 从源码里粗暴地猜一个主类名（有 main 方法且与文件名同名）。 */
     private String guessMainClass(Path file) {
         if (file == null) {
@@ -777,6 +803,11 @@ public final class MainFrame extends JFrame {
     // ================================================================== 视图
 
     public void toggleProjectView() {
+        com.xiaobai.ide.api.LayoutService layout = layoutService();
+        if (layout != null) {
+            layout.setProjectViewVisible(!projectView.isVisible());
+            return;
+        }
         boolean visible = projectView.isVisible();
         projectView.setVisible(!visible);
         outerSplit.setDividerLocation(visible ? 0 : 250);
@@ -784,6 +815,11 @@ public final class MainFrame extends JFrame {
     }
 
     public void toggleToolWindow() {
+        com.xiaobai.ide.api.LayoutService layout = layoutService();
+        if (layout != null) {
+            layout.setToolWindowVisible(!toolWindow.isVisible());
+            return;
+        }
         boolean visible = toolWindow.isVisible();
         toolWindow.setVisible(!visible);
         revalidate();
@@ -797,8 +833,24 @@ public final class MainFrame extends JFrame {
             statusBar.showMessage("请先打开项目", true);
             return;
         }
+        com.xiaobai.ide.api.LayoutService layout = layoutService();
+        if (layout != null) {
+            layout.setSidebarVisible(!sidebar.isVisible());
+            return;
+        }
         sidebar.setVisible(!sidebar.isVisible());
         revalidate();
+    }
+
+    /**
+     * 取"工作空间布局"模块注册的实现（可选）。
+     *
+     * <p>没有实现时返回 null，IDE 使用自己的分隔条逻辑；
+     * 有实现时视图菜单、Alt+1/Alt+4/Alt+9 会交给它处理，
+     * 避免出现"两套布局各改各的"。</p>
+     */
+    public com.xiaobai.ide.api.LayoutService layoutService() {
+        return IdeServices.orNull(com.xiaobai.ide.api.LayoutService.class);
     }
 
     // ================================================================== 访问器

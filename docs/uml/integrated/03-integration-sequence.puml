@@ -1,0 +1,101 @@
+@startuml 03-integration-sequence
+' ============================================================
+'  Xiao_Bai_coding —— 跨模块协作时序图（三条主链路）
+'  图 1/2/3 合并在一个文件里，用分隔线区分
+' ============================================================
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam sequence {
+  ArrowColor #4A5563
+  LifeLineBorderColor #B9C2CC
+  ParticipantBackgroundColor #EAF1FB
+  ParticipantBorderColor #4A5563
+}
+
+title 链路①：资源管理器双击文件 → 编辑器打开
+
+actor "用户" as U
+participant "ProjectTree\n(C)" as Tree
+participant "MainFrame\n(A)" as Frame
+participant "EditorTabs\n(A)" as Tabs
+participant "JavaEditor\n(A)" as Editor
+participant "EventBus\n(A)" as Bus
+
+U -> Tree : 双击 Main.java
+Tree -> Tree : getSelectedPath()
+Tree -> Frame : selectionListener.accept(path)
+Frame -> Tabs : openFile(path)
+Tabs -> Editor : new JavaEditor(file, content)
+Tabs -> Tabs : 新建标签并选中
+Editor -> Bus : FileOpenedEvent
+Bus -> Tree : revealFile(path)  // 反向定位
+Bus -> Frame : 刷新状态栏
+Frame --> U : 编辑器显示代码
+
+newpage
+
+title 链路②：Shift+F10 运行 → 编译 → 终端输出
+
+actor "用户" as U
+participant "MainFrame\n(A)" as Frame
+participant "IdeServices\n(A)" as Services
+participant "JavaRunService\n(D)" as Run
+participant "JavaCompileService\n(D)" as Compile
+participant "Terminal\n(D)" as Term
+participant "DebugConsole\n(D)" as Console
+
+U -> Frame : Shift+F10
+Frame -> Frame : 保存当前文件
+Frame -> Frame : 收集 sources / outputDir / mainClass
+Frame -> Services : find(RunDebugService)
+Services --> Frame : JavaRunService 实例
+Frame -> Run : run(RunConfiguration)
+Run -> Compile : compile(sources, outputDir)
+Compile -> Term : appendError(编译信息)
+Compile --> Run : boolean ok
+alt 编译成功
+    Run -> Run : 启动 java 子进程
+    Run -> Console : appendLine("Program started")
+    Term -> Term : 接收 stdin / 显示 stdout
+    Run -> Frame : stateListener(RUNNING)
+else 编译失败
+    Run -> Console : appendLine(错误, ERROR)
+    Run -> Frame : stateListener(IDLE)
+end
+Frame --> U : 底部工具窗口显示结果
+
+newpage
+
+title 链路③：AI 总结 → 写进 Word 编辑器（B 模块）
+
+actor "用户" as U
+participant "ReportPanel\n(A)" as Panel
+participant "ReportService\n(A)" as Service
+participant "AiService\n(A/D)" as AI
+participant "IdeServices\n(A)" as Services
+participant "WordEditor\n(B)" as Word
+participant "WordDocumentModel\n(B)" as Model
+
+U -> Panel : 点击"AI 总结"
+Panel -> Service : generateAll(content)
+Service -> AI : complete(prompt)
+AI --> Service : 两段正文
+Service --> Panel : 显示可编辑文本
+U -> Panel : 点击"写入 Word 报告"
+Panel -> Service : writeToWordPreferView(...)
+Service -> Services : find(WordViewService)
+alt B 模块已接入
+    Services --> Service : WordEditor
+    Service -> Word : insertSectionText("重点难点…", text)
+    Word -> Model : 修改对应 WordBlock
+    Word --> Service : true
+    Service -> Word : revealSection(...)
+    Service --> Panel : Result.viaView(document)
+    Panel -> Word : reload() / 保持当前内容
+else B 模块未接入
+    Service -> Service : WordReportWriter.write(template, output)
+    Service --> Panel : Result(output)
+end
+Panel --> U : 提示"已写入"并可打开报告
+
+@enduml

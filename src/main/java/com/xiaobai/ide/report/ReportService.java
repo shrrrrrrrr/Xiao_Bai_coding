@@ -102,6 +102,44 @@ public final class ReportService {
                 difficultyText, summaryText, config);
     }
 
+    /**
+     * 把文字写进 Word，优先交给"Word 编辑器"模块（保持单一数据源）。
+     *
+     * <p>顺序：</p>
+     * <ol>
+     *   <li>Word 编辑器已接入，且愿意接收（{@code insertSectionText} 返回 true）
+     *       → 直接写进它的文档模型，由它负责保存，IDE 不再碰 docx；</li>
+     *   <li>否则退回内置 {@link WordReportWriter}：从模板另存一份并直接改 XML。</li>
+     * </ol>
+     *
+     * <p>这样避免"IDE 改磁盘文件 + 编辑器改内存模型"互相覆盖。</p>
+     */
+    public WordReportWriter.Result writeToWordPreferView(String difficultyText, String summaryText)
+            throws IOException {
+        com.xiaobai.ide.api.WordViewService view =
+                com.xiaobai.ide.api.IdeServices.orNull(com.xiaobai.ide.api.WordViewService.class);
+        if (view != null && view.getDocument() != null) {
+            boolean difficulty = false;
+            boolean summary = false;
+            boolean attempted = false;
+            if (!difficultyText.trim().isEmpty()) {
+                difficulty = view.insertSectionText(ReportSection.DIFFICULTY.label, difficultyText);
+                attempted = true;
+            }
+            if (!summaryText.trim().isEmpty()) {
+                summary = view.insertSectionText(ReportSection.SUMMARY.label, summaryText);
+                attempted = true;
+            }
+            if (attempted && (difficulty || summary)) {
+                com.xiaobai.ide.core.Log.info("报告已写入 Word 编辑器模块: " + view.getDocument());
+                view.revealSection(ReportSection.DIFFICULTY.label);
+                return WordReportWriter.Result.viaView(view.getDocument(), difficulty, summary);
+            }
+            com.xiaobai.ide.core.Log.warn("Word 编辑器未接收报告内容，退回直接修改 docx");
+        }
+        return writeToWord(difficultyText, summaryText);
+    }
+
     /** 输出文件路径。 */
     public Path getOutputPath() {
         return config.getReportOutputPath();

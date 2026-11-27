@@ -1,0 +1,201 @@
+@startuml 02-full-class
+' ============================================================
+'  Xiao_Bai_coding —— 整合后完整类图（全组共用）
+'  含 A（编辑器/魔法注释/报告）+ B（Word 编辑器）+ C（资源与布局）+ D（运行与终端）
+'  为避免过大，B 的 WordBlock 体系只保留继承主干
+' ============================================================
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #4A5563
+  ArrowColor #4A5563
+  HeaderBackgroundColor #EAF1FB
+}
+left to right direction
+
+' ==================================================================
+package "api（统一接口）" #FDF2F2 {
+  interface ProjectExplorerService
+  interface LayoutService
+  interface TerminalService
+  interface RunDebugService
+  interface DebugConsoleService
+  interface MarkdownViewService
+  interface WordViewService
+  interface AiService
+  class IdeServices <<facade>>
+}
+
+' ==================================================================
+package "A · editor（编辑器核心）" #EAF1FB {
+  class JavaEditor {
+    - file : Path
+    - dirty : boolean
+    - undoManager : GroupingUndoManager
+    + replaceRange(int,int,String)
+    + beginCompound() / endCompound()
+    + getTokens() : List<Token>
+    + setFontSize(int)
+    + {static} setTypingHook(TypingHook)
+    + {static} setImagePasteHook(ImagePasteHook)
+  }
+  interface TypingHook
+  interface ImagePasteHook
+  class JavaLexer <<utility>>
+  class SyntaxHighlighter
+  class EditorCommands <<utility>>
+  class GroupingUndoManager
+  class CompletionEngine
+  interface CompletionProvider
+  class FindReplaceBar
+  class EditorTabs
+  class MainFrame
+  class IdeActions <<utility>>
+  class ActionRegistry
+  class EventBus
+}
+
+' ==================================================================
+package "A · magic（QQQ → Markdown）" #F2F8F2 {
+  class MagicTrigger
+  class MagicImageService
+  class MagicParser <<utility>>
+  class MagicBlock
+  class LabDocument
+  class MarkdownSyncService
+  class AssetStore
+  interface SourceProvider
+}
+
+' ==================================================================
+package "A · report（AI → Word）" #FBF7EF {
+  class ReportService
+  class ReportPanel
+  class ReportContent
+  class AiPromptBuilder <<utility>>
+  class HttpAiService
+  class OfflineAiService
+  class WordReportWriter <<utility>>
+  class DocxTemplate
+  class ZipArchive
+}
+
+' ==================================================================
+package "B · word（Word 编辑器）" #FFFFFF {
+  interface Editor
+  class WordEditor
+  class WordEditorPane
+  class WordToolbar
+  class WordRenderer
+  class WordService
+  class WordDocumentModel
+  abstract class WordBlock
+  class WordParagraph
+  class WordTable
+  class WordImage
+  interface DocumentAdapter
+  class WordAdapter
+}
+
+' ==================================================================
+package "C · workspace（资源与布局）" #F7F8FA {
+  class WorkspaceManager
+  class ProjectManager
+  class FileManager
+  class ProjectTree
+}
+
+' ==================================================================
+package "D · run（编译运行与终端）" #FDF7F7 {
+  class JavaRunService
+  class JavaCompileService
+  class Terminal
+}
+
+' ==================================================================
+' 关系
+' ==================================================================
+JavaEditor ..|> javax.swing.JTextPane
+JavaEditor --> GroupingUndoManager
+JavaEditor --> SyntaxHighlighter
+SyntaxHighlighter ..> JavaLexer
+JavaEditor ..> EditorCommands
+JavaEditor ..> CompletionEngine
+CompletionEngine o-- CompletionProvider
+EditorTabs o-- JavaEditor
+MainFrame --> EditorTabs
+MainFrame --> ActionRegistry
+MainFrame ..> IdeActions
+MainFrame ..> IdeServices
+
+MagicTrigger ..|> TypingHook
+MagicImageService ..|> ImagePasteHook
+JavaEditor ..> TypingHook
+JavaEditor ..> ImagePasteHook
+MagicTrigger --> MarkdownSyncService
+MagicImageService --> MarkdownSyncService
+MagicImageService --> AssetStore
+MarkdownSyncService --> SourceProvider
+MarkdownSyncService ..> MagicParser
+MarkdownSyncService ..> LabDocument
+MagicParser --> MagicBlock
+MarkdownSyncService --> AssetStore
+
+ReportService ..> ReportContent
+ReportService ..> AiPromptBuilder
+ReportService --> AiService
+ReportService ..> WordReportWriter
+ReportService ..> WordViewService : 优先写对方
+ReportPanel --> ReportService
+WordReportWriter ..> DocxTemplate
+DocxTemplate --> ZipArchive
+AiService <|.. HttpAiService
+AiService <|.. OfflineAiService
+
+' ---------- B 模块 ----------
+Editor <|.. WordEditor
+WordEditor --> WordDocumentModel
+WordEditor --> WordService
+WordEditor --> WordToolbar
+WordEditor --> WordRenderer
+WordEditor *-- WordEditorPane
+WordService --> WordDocumentModel
+WordDocumentModel *-- WordBlock
+WordBlock <|-- WordParagraph
+WordBlock <|-- WordTable
+WordBlock <|-- WordImage
+WordAdapter ..|> DocumentAdapter
+WordAdapter --> WordService
+WordViewService <|.. WordEditor
+
+' ---------- C 模块 ----------
+ProjectExplorerService <|.. ProjectTree
+LayoutService <|.. WorkspaceManager
+WorkspaceManager --> ProjectManager
+WorkspaceManager --> FileManager
+ProjectTree --> ProjectManager
+ProjectTree --> FileManager
+
+' ---------- D 模块 ----------
+RunDebugService <|.. JavaRunService
+TerminalService <|.. Terminal
+DebugConsoleService <|.. Terminal
+JavaRunService --> JavaCompileService
+JavaRunService --> Terminal
+JavaRunService --> RunDebugService.RunConfiguration
+JavaCompileService ..> Terminal : 编译信息
+
+note bottom of WordViewService
+  B 模块只需加 implements，
+  内部结构不动。
+end note
+
+note bottom of ProjectExplorerService
+  C 模块由 ProjectTree 转发到
+  ProjectManager / FileManager。
+end note
+
+@enduml

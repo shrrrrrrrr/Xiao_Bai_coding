@@ -1,0 +1,106 @@
+@startuml 00-overview
+' ============================================================
+'  Xiao_Bai_coding —— 整合总览（全组共用一张图，答辩第一页）
+'  画法：按"成员/模块"分泳道，箭头只画跨模块的接口依赖
+' ============================================================
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #4A5563
+  ArrowColor #4A5563
+}
+
+title Xiao_Bai_coding 模块整合总览
+
+package "A · Java 编辑器核心（本项目）" #EAF1FB {
+  [JavaEditor\n词法/高亮/命令/撤销] as A1
+  [CompletionEngine\n补全] as A2
+  [FindReplaceBar\n查找替换] as A3
+  [IdeActions + ActionRegistry\n菜单/工具栏/快捷键] as A4
+  [MagicTrigger\nQQQ/SSS/TTT] as A5
+  [MarkdownSyncService\nLabDocument 排序] as A6
+  [ReportService\nAI 总结] as A7
+}
+
+package "B · Word 编辑器" #F2F8F2 {
+  [WordEditor] as B1
+  [WordDocumentModel\nWordBlock 体系] as B2
+  [WordService\nReader/Writer/Adapter] as B3
+  [WordStyleManager] as B4
+}
+
+package "C · 项目资源与工作空间" #FBF7EF {
+  [WorkspaceManager] as C1
+  [ProjectManager] as C2
+  [FileManager] as C3
+  [ProjectTree / 资源管理器] as C4
+}
+
+package "D · 编译运行与终端" #FDF2F2 {
+  [JavaRunService] as D1
+  [JavaCompileService] as D2
+  [Terminal\n输入/输出] as D3
+}
+
+package "E · 基础设施（本项目提供）" #F7F8FA {
+  [ServiceRegistry\n服务注册表] as E1
+  [EventBus\n事件总线] as E2
+  [IdeServices\n门面] as E3
+  [ProjectConfig\n项目配置] as E4
+}
+
+' ---------- 统一接口（7+1 个） ----------
+package "统一接口 com.xiaobai.ide.api" #FFFFFF {
+  interface ProjectExplorerService as I1
+  interface LayoutService as I2
+  interface TerminalService as I3
+  interface RunDebugService as I4
+  interface DebugConsoleService as I5
+  interface MarkdownViewService as I6
+  interface WordViewService as I7
+  interface AiService as I8
+}
+
+' ---------- 谁实现谁 ----------
+C4 ..|> I1 : 实现
+C1 ..|> I2 : 实现（可选）
+D3 ..|> I3 : 实现
+D1 ..|> I4 : 实现
+D3 ..|> I5 : 实现（控制台输出）
+B1 ..|> I7 : 实现
+A6 ..|> I6 : 内置预览（可被替换）
+
+' ---------- 谁调用谁 ----------
+A4 ..> I1 : 打开/定位文件
+A4 ..> I2 : Alt+1/4/9
+A4 ..> I3 : Ctrl+`
+A4 ..> I4 : Shift+F10 / F9
+A5 ..> I6 : 推送 Markdown
+A7 ..> I7 : 写入报告两栏
+A7 ..> I8 : 生成文字
+A6 ..> E4 : 读文档路径
+
+' ---------- 注册与发现 ----------
+I1 ..> E1 : register
+I2 ..> E1
+I3 ..> E1
+I4 ..> E1
+I5 ..> E1
+I6 ..> E1
+I7 ..> E1
+I8 ..> E1
+E1 <.. E3 : 门面封装
+A4 ..> E3 : find(...)
+E2 ..> A4 : 状态联动
+
+note bottom of E1
+  **整合的关键**
+  所有跨模块调用只认接口；
+  未注册 => 占位面板，IDE 照常运行；
+  注册   => 自动替换为真实实现。
+end note
+
+@enduml

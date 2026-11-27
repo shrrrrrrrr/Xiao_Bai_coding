@@ -33,6 +33,11 @@ public final class WordReportWriter {
         public final boolean summaryFilled;
         public final List<String> warnings = new ArrayList<String>();
 
+        /** 由 Word 编辑器模块直接写入文档模型时使用（不经过 docx 文件）。 */
+        static Result viaView(Path document, boolean difficultyFilled, boolean summaryFilled) {
+            return new Result(document, difficultyFilled, summaryFilled);
+        }
+
         Result(Path output, boolean difficultyFilled, boolean summaryFilled) {
             this.output = output;
             this.difficultyFilled = difficultyFilled;

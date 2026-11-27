@@ -1,0 +1,178 @@
+@startuml 01-interface-contract
+' ============================================================
+'  Xiao_Bai_coding —— 统一接口契约图（整合的核心产物）
+'  每个接口列出与各成员现有类的对应关系
+' ============================================================
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #4A5563
+  ArrowColor #4A5563
+  HeaderBackgroundColor #EAF1FB
+}
+
+title 统一接口契约（com.xiaobai.ide.api）
+
+package "接口层（IDE 只依赖这里）" {
+
+  interface ProjectExplorerService <<C 实现>> {
+    + openProject(Path root)
+    + getProjectRoot() : Path
+    + getSelectedPath() : Path
+    + refresh()
+    + revealFile(Path file)
+    + addSelectionListener(Consumer<Path>)
+    + removeSelectionListener(Consumer<Path>)
+    + getComponent() : JComponent
+  }
+
+  interface LayoutService <<C 实现·可选>> {
+    + setProjectViewVisible(boolean)
+    + isProjectViewVisible() : boolean
+    + setToolWindowVisible(boolean)
+    + isToolWindowVisible() : boolean
+    + setSidebarVisible(boolean)
+    + isSidebarVisible() : boolean
+    + setDividerPositions(int projectWidth, int toolWindowHeight)
+  }
+
+  interface TerminalService <<D 实现>> {
+    + show()
+    + hide()
+    + isVisible() : boolean
+    + runInProject(Path workingDir, String command)
+    + sendText(String text)
+    + clear()
+    + getComponent() : JComponent
+  }
+
+  interface RunDebugService <<D 实现>> {
+    + run(RunConfiguration)
+    + debug(RunConfiguration)
+    + stop()
+    + getState() : State
+    + addStateListener(Consumer<State>) «default»
+    + removeStateListener(Consumer<State>) «default»
+    + listMainClasses(Path) : List<String> «default»
+    + supportsDebug() : boolean «default»
+  }
+
+  class RunDebugService.RunConfiguration {
+    + projectRoot : Path
+    + file : Path
+    + mainClass : String
+    + workingDirectory : Path
+    + programArguments : String
+    + sources : List<Path>
+    + outputDir : Path
+  }
+
+  interface DebugConsoleService <<D 实现>> {
+    + show()
+    + hide()
+    + isVisible() : boolean
+    + appendLine(String, Level)
+    + append(String, Level)
+    + clear()
+    + getComponent() : JComponent
+  }
+
+  interface MarkdownViewService <<A 内置·可替换>> {
+    + setDocument(Path)
+    + getDocument() : Path
+    + updateContent(String)
+    + getContent() : String
+    + revealQuestion(int)
+    + setDirty(boolean)
+    + getComponent() : JComponent
+  }
+
+  interface WordViewService <<B 实现>> {
+    + setDocument(Path)
+    + getDocument() : Path
+    + reload()
+    + revealSection(String)
+    + insertSectionText(String, String) : boolean
+    + getComponent() : JComponent
+    + open(Path) «default»
+    + enableReportMode(boolean) : boolean «default»
+    + isModified() : boolean «default»
+  }
+
+  interface AiService <<D/共用 实现>> {
+    + complete(Request) : String
+    + name() : String
+  }
+
+  class AiService.Request {
+    + systemPrompt : String
+    + userPrompt : String
+    + temperature : double
+    + maxTokens : int
+  }
+}
+
+package "注册与发现" {
+  class ServiceRegistry {
+    + register(Class<T>, T)
+    + get(Class<T>) : Optional<T>
+    + isAvailable(Class<?>) : boolean
+    + addRegistrationListener(Consumer<Class<?>>)
+  }
+  class IdeServices <<facade>> {
+    + register(Class<T>, T)
+    + find(Class<T>) : Optional<T>
+    + available(Class<?>) : boolean
+    + displayName(Class<?>) : String
+  }
+}
+
+package "各成员现有类（不改动，只加 implements）" #F7F8FA {
+  class "WorkspaceManager\n(C)" as CWorkspace
+  class "ProjectManager / FileManager\n(C)" as CProject
+  class "JavaRunService\n(D)" as DRun
+  class "JavaCompileService\n(D)" as DCompile
+  class "Terminal\n(D)" as DTerminal
+  class "WordEditor\n(B)" as BWord
+  class "WordAdapter\n(B)" as BAdapter
+}
+
+CWorkspace ..|> LayoutService : implements
+CProject ..|> ProjectExplorerService : implements（由 ProjectTree 转发）
+DRun ..|> RunDebugService : implements
+DTerminal ..|> TerminalService : implements
+DTerminal ..|> DebugConsoleService : implements
+BWord ..|> WordViewService : implements
+BAdapter ..> BWord : 内部协作
+
+DRun *-- RunDebugService.RunConfiguration : 使用
+DCompile ..> DRun : 编译
+RunDebugService ..> ServiceRegistry : register
+LayoutService ..> ServiceRegistry
+ProjectExplorerService ..> ServiceRegistry
+TerminalService ..> ServiceRegistry
+DebugConsoleService ..> ServiceRegistry
+WordViewService ..> ServiceRegistry
+MarkdownViewService ..> ServiceRegistry
+AiService ..> ServiceRegistry
+ServiceRegistry <.. IdeServices : 门面
+
+note right of RunDebugService
+  **改动最小化**
+  run/debug/stop/getState 四个
+  是唯一必实现方法；
+  其余用 default 给空实现，
+  以后扩接口不破坏编译。
+end note
+
+note right of WordViewService
+  **写报告的优先级**
+  1) insertSectionText 返回 true
+     => 写进对方文档模型，由它保存
+  2) 否则 IDE 直接改 docx
+  避免两套写入互相覆盖
+end note
+
+@enduml

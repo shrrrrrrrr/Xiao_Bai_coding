@@ -254,7 +254,7 @@ public final class ReportPanel extends JPanel {
             return;
         }
         try {
-            WordReportWriter.Result result = service.writeToWord(difficulty, summary);
+            WordReportWriter.Result result = service.writeToWordPreferView(difficulty, summary);
             StringBuilder message = new StringBuilder("已生成：" + result.output.getFileName());
             if (!result.warnings.isEmpty()) {
                 message.append("\n\n注意：\n");
