@@ -1,0 +1,57 @@
+@startuml 05-sequence-qqq
+' ============================================================
+'  时序图：键入 QQQ → 生成注释 → 解析 → 排序 → 写 Markdown → 刷新侧边栏
+' ============================================================
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam sequence {
+  ArrowColor #4A5563
+  ActorBorderColor #4A5563
+  LifeLineBorderColor #B9C2CC
+  ParticipantBackgroundColor #EAF1FB
+  ParticipantBorderColor #4A5563
+}
+autonumber
+
+actor "学生" as User
+participant "JavaEditor\n(文本组件)" as Editor
+participant "DocumentListener" as Doc
+participant "MagicTrigger\n(TypingHook)" as Trigger
+participant "MarkdownSyncService" as Sync
+participant "MagicParser\n+ JavaLexer" as Parser
+participant "LabDocument\n(TreeMap 排序)" as LabDoc
+participant "磁盘\nLab02 Assignment.md" as Disk
+participant "SidebarPanel\n(预览/Word编辑器)" as Sidebar
+
+User -> Editor : 输入 Q Q Q
+Editor -> Doc : insertUpdate(e)
+Doc -> Doc : 脏标记 + 语法高亮(防抖70ms)
+Doc -> Trigger : afterInsert(editor, offset, "Q")
+Trigger -> Trigger : invokeLater（不能在文档回调里改文档）
+Trigger -> Editor : getText() / getCaretPosition()
+Trigger -> Trigger : 判断后三位是 QQQ 且不在字符串/注释内
+Trigger -> Editor : beginCompound() + replaceRange(QQQ → /* ## Question */)
+Trigger -> Editor : 光标落到 "Question " 之后
+Trigger -> Sync : requestSync()
+Trigger -> Editor : endCompound()  ← 一次 Ctrl+Z 可整体撤销
+
+User -> Editor : 输入题号 3 与正文
+Editor -> Doc : insertUpdate
+Doc -> Sync : DocumentChangedEvent（EventBus）
+Sync -> Sync : Debouncer 合并 450ms 内的连续输入
+
+Sync -> Parser : parse(snapshot.text, file)
+Parser -> Parser : JavaLexer 识别 MAGIC_COMMENT
+Parser --> Sync : List<MagicBlock>(kind, 题号, 正文, 图片)
+Sync -> LabDoc : addQuestion(3, 正文, "Main.java:12")
+Note right of LabDoc
+  无论输入顺序如何，
+  TreeMap 保证按题号升序渲染
+end note
+Sync -> LabDoc : render()
+LabDoc --> Sync : Markdown 文本
+Sync -> Disk : 内容有变化才写入（避免无谓刷新）
+Sync -> Sidebar : addListener 回调：render(document)
+Sidebar -> User : 右侧"实验文档"实时出现\n## Question 3 + 正文
+
+@enduml

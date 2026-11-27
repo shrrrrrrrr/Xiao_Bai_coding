@@ -1,0 +1,164 @@
+@startuml 01-class-editor
+' ============================================================
+'  Xiao_Bai_coding —— 编辑器子系统类图
+'  渲染：PlantUML（IDEA 插件 / VS Code 插件 / java -jar plantuml.jar）
+' ============================================================
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultFontName "Microsoft YaHei"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #4A5563
+  ArrowColor #4A5563
+  HeaderBackgroundColor #EAF1FB
+}
+
+package "ui（表现层）" #F7F8FA {
+  class MainFrame {
+    - EditorTabs editorTabs
+    - ProjectView projectView
+    - SidebarPanel sidebar
+    - ToolWindowPanel toolWindow
+    - StatusBar statusBar
+    - ProjectConfig config
+    - MarkdownSyncService syncService
+    - ReportService reportService
+    + openProject(Path)
+    + openFile(Path)
+    + withEditor(Consumer<JavaEditor>)
+    + runCurrent(boolean)
+    + insertImage()
+    + summarizeReport()
+  }
+  class EditorTabs {
+    - Map<Path, TabContent> openTabs
+    + openFile(Path) JavaEditor
+    + newFile(String) JavaEditor
+    + save(JavaEditor) boolean
+    + saveAll() int
+    + close(JavaEditor) boolean
+    + getCurrentEditor() JavaEditor
+  }
+  class StatusBar
+  class IdeActions <<utility>>
+  class Dialogs <<utility>>
+}
+
+package "editor（编辑器核心）" #F2F8F2 {
+  class JavaEditor {
+    - Path file
+    - boolean dirty
+    - GroupingUndoManager undoManager
+    - SyntaxHighlighter highlighter
+    - LineNumberGutter gutter
+    + replaceRange(int,int,String)
+    + beginCompound()
+    + endCompound()
+    + getTokens() List<Token>
+    + setFontSize(int)
+    + {static} setTypingHook(TypingHook)
+    + {static} setImagePasteHook(ImagePasteHook)
+  }
+  interface TypingHook {
+    + afterInsert(JavaEditor, int, String)
+  }
+  interface ImagePasteHook {
+    + onImagePasted(JavaEditor, Image) boolean
+  }
+  class SyntaxHighlighter {
+    - StyledDocument document
+    - EditorTheme theme
+    - List<Token> tokens
+    + highlight()
+  }
+  class JavaLexer <<utility>> {
+    + {static} tokenize(String) List<Token>
+    + {static} typeAt(List<Token>, int) TokenType
+  }
+  class Token {
+    + TokenType type
+    + int start
+    + int end
+  }
+  class EditorCommands <<utility>> {
+    + {static} toggleLineComment(JavaEditor)
+    + {static} duplicateLine(JavaEditor)
+    + {static} moveLines(JavaEditor, boolean)
+    + {static} smartEnter(JavaEditor)
+    + {static} handleTypedCharacter(JavaEditor, char)
+    + {static} reformat(JavaEditor)
+  }
+  class GroupingUndoManager {
+    + beginCompound()
+    + endCompound()
+  }
+  class BracketMatcher <<utility>>
+  class LineNumberGutter
+  class KeymapManager <<utility>>
+  class CompletionEngine {
+    + trigger()
+    + hide()
+    + {static} forEditor(JavaEditor) CompletionEngine
+  }
+  interface CompletionProvider {
+    + collect(JavaEditor, String) List<CompletionItem>
+  }
+  class JavaCompletionProvider
+  class MagicCompletionProvider
+  class FindReplaceBar
+  class EditorTheme {
+    + {static} LIGHT
+    + {static} DARK
+    + {static} current() EditorTheme
+  }
+}
+
+package "core（基础设施）" #FBF7EF {
+  class EventBus {
+    + subscribe(Class<T>, Consumer<T>)
+    + publish(Object)
+  }
+  class ActionRegistry {
+    + register(IdeAction)
+    + find(String) IdeAction
+    + search(String) List<IdeAction>
+  }
+  class IdeAction {
+    + String id
+    + String title
+    + KeyStroke keyStroke
+    + Runnable body
+    + run()
+  }
+  class ServiceRegistry {
+    + register(Class<T>, T)
+    + get(Class<T>) Optional<T>
+  }
+  class Settings
+  class ProjectConfig
+  class Debouncer
+  class Texts <<utility>>
+  class Json <<utility>>
+}
+
+JavaEditor ..|> javax.swing.JTextPane
+JavaEditor --> SyntaxHighlighter : 驱动
+JavaEditor --> GroupingUndoManager : 撤销栈
+JavaEditor --> LineNumberGutter : 行号
+JavaEditor ..> TypingHook : 回调（QQQ/SSS/TTT）
+JavaEditor ..> ImagePasteHook : 回调（粘贴图片）
+SyntaxHighlighter ..> JavaLexer : 使用
+SyntaxHighlighter --> Token : 着色依据
+JavaEditor ..> EditorCommands : 快捷键调用
+JavaEditor ..> BracketMatcher : 括号匹配
+JavaEditor ..> CompletionEngine : Ctrl+Space
+CompletionEngine o-- CompletionProvider : 聚合（可扩展）
+EditorTabs "1" o-- "*" JavaEditor
+MainFrame --> EditorTabs
+MainFrame --> StatusBar
+MainFrame ..> ActionRegistry : 注册动作
+MainFrame ..> IdeActions : 声明动作
+IdeAction ..> ActionRegistry : 被注册
+
+@enduml

@@ -1,0 +1,72 @@
+@startuml 07-component
+' ============================================================
+'  Xiao_Bai_coding —— 组件图（模块边界与依赖方向）
+'  依赖只允许指向"更稳定"的一侧：ui → editor/magic/report → core/api
+' ============================================================
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #4A5563
+  ArrowColor #4A5563
+}
+
+package "Xiao_Bai_coding（纯 Java + Swing，零第三方依赖）" {
+
+  [app\nMain / SampleProject] as app
+  [ui\nMainFrame / Sidebar / ReportPanel / Dialogs] as ui
+  [editor\nJavaEditor / JavaLexer / Commands / Completion] as editor
+  [magic\nParser / LabDocument / Sync / Assets] as magic
+  [report\nExtract / Prompt / AI / WordWriter] as report
+  [docx\nZipArchive / DocxTemplate] as docx
+  [core\nEventBus / ServiceRegistry / Config / Json] as core
+  [api\n7 个对外接口 + IdeServices] as api
+
+  database "项目文件\n*.java / *.md / assets / *.docx" as fs
+  cloud "AI 服务\n(OpenAI 兼容)" as llm
+}
+
+package "其它同学的模块（通过接口接入）" {
+  [资源管理器] as explorer
+  [终端] as terminal
+  [调试控制台] as console
+  [运行与调试] as rundebug
+  [Markdown 编辑器] as mdview
+  [Word 编辑器] as docview
+}
+
+app --> ui
+ui --> editor
+ui --> magic
+ui --> report
+editor --> core
+magic --> editor : 复用词法/钩子
+magic --> core
+report --> magic : 复用 SourceProvider
+report --> docx
+report --> api : AiService
+docx --> core
+api --> core
+
+editor ..> fs : 读写 .java
+magic ..> fs : 写 .md / assets
+report ..> fs : 读模板 / 写报告
+report ..> llm : HTTPS
+
+terminal ..|> api : TerminalService
+console ..|> api : DebugConsoleService
+explorer ..|> api : ProjectExplorerService
+rundebug ..|> api : RunDebugService
+mdview ..|> api : MarkdownViewService
+docview ..|> api : WordViewService
+api ..> core : ServiceRegistry 注册实现
+
+note bottom of api
+  这样切的收益：
+  · 谁改谁的模块，互不阻塞
+  · 未接入时自动降级为占位面板
+  · 单元自检可以脱离 UI 跑全链路
+end note
+
+@enduml

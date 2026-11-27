@@ -1,0 +1,132 @@
+@startuml 02-class-magic
+' ============================================================
+'  Xiao_Bai_coding —— 魔法注释 / Markdown 文档子系统类图
+' ============================================================
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultFontName "Microsoft YaHei"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #4A5563
+  ArrowColor #4A5563
+  HeaderBackgroundColor #EAF1FB
+}
+
+package "magic（领域层）" #F2F8F2 {
+  enum MagicKind {
+    QUESTION
+    DIFFICULTY
+    SUMMARY
+  }
+
+  class MagicBlock {
+    + MagicKind kind
+    + int questionNumber
+    + int startOffset
+    + int endOffset
+    + List<String> contentLines
+    + Path file
+    + int lineNumber
+    + contentText() String
+    + imageReferences() List<String>
+  }
+
+  class MagicParser <<utility>> {
+    + {static} parse(String, Path) List<MagicBlock>
+  }
+
+  class MagicMarkers <<utility>> {
+    + {static} QQQ_TEMPLATE
+    + {static} SSS_TEMPLATE
+    + {static} TTT_TEMPLATE
+    + {static} parseQuestionNumber(String) int
+    + {static} isMagicBlock(String) boolean
+  }
+
+  class MagicTrigger {
+    - MarkdownSyncService syncService
+    + afterInsert(JavaEditor, int, String)
+    + {static} insertTemplate(JavaEditor, MagicKind)
+  }
+
+  class MagicImageService {
+    - MarkdownSyncService syncService
+    + onImagePasted(JavaEditor, Image) boolean
+    + insertImageFile(JavaEditor, Path) boolean
+  }
+
+  class LabDocument {
+    - TreeMap<Integer, Section> sections
+    - TreeSet<Integer> stubNumbers
+    + addQuestion(int, List<String>, String)
+    + render() String
+    + {static} parse(String) LabDocument
+    + {static} parseTemplate(String) LabDocument
+  }
+
+  class LabDocument.Section {
+    + int number
+    + List<String> lines
+  }
+
+  class MarkdownSyncService {
+    + requestSync()
+    + syncNow() LabDocument
+    + buildDocument() LabDocument
+    + addListener(Consumer<LabDocument>)
+  }
+
+  interface SourceProvider {
+    + snapshots() List<Snapshot>
+  }
+
+  class AssetStore {
+    + save(Image, String, String) String
+    + importFile(Path) String
+  }
+
+  class MarkdownTemplate <<utility>> {
+    + {static} defaultContent(ProjectConfig) String
+  }
+}
+
+package "core" #FBF7EF {
+  class ProjectConfig
+  class EventBus
+}
+
+package "editor" #FFFFFF {
+  class JavaEditor
+  interface TypingHook
+  interface ImagePasteHook
+  class JavaLexer
+}
+
+MagicTrigger ..|> TypingHook
+MagicImageService ..|> ImagePasteHook
+JavaEditor ..> TypingHook : 键入回调
+JavaEditor ..> ImagePasteHook : 粘贴回调
+
+MagicTrigger --> MarkdownSyncService : 触发同步
+MagicImageService --> MarkdownSyncService
+MagicImageService --> AssetStore
+MarkdownSyncService --> ProjectConfig
+MarkdownSyncService --> SourceProvider
+MarkdownSyncService ..> MagicParser
+MarkdownSyncService ..> LabDocument
+MagicParser ..> JavaLexer
+MagicParser ..> MagicMarkers
+MagicParser --> MagicBlock
+MagicBlock --> MagicKind
+LabDocument *-- Section
+MarkdownSyncService ..> EventBus
+
+note right of LabDocument
+  排序发生在这里：
+  TreeMap 天然按题号升序，
+  先写 Q3 再写 Q1，
+  文档里仍是 Q1、Q3。
+end note
+
+@enduml

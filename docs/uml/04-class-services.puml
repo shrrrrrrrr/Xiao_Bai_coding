@@ -1,0 +1,125 @@
+@startuml 04-class-services
+' ============================================================
+'  Xiao_Bai_coding —— 对外接口（给终端/调试/资源管理器/Markdown/Word 同学）
+' ============================================================
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultFontName "Microsoft YaHei"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #4A5563
+  ArrowColor #4A5563
+  HeaderBackgroundColor #FDF2F2
+}
+
+package "api（契约层，只依赖 core + Swing）" #FDF2F2 {
+  interface ProjectExplorerService {
+    + openProject(Path)
+    + getProjectRoot() Path
+    + getSelectedPath() Path
+    + refresh()
+    + revealFile(Path)
+    + addSelectionListener(Consumer<Path>)
+    + getComponent() JComponent
+  }
+  interface TerminalService {
+    + show()
+    + hide()
+    + isVisible() boolean
+    + runInProject(Path, String)
+    + sendText(String)
+    + clear()
+    + getComponent() JComponent
+  }
+  interface DebugConsoleService {
+    + show()
+    + appendLine(String, Level)
+    + append(String, Level)
+    + clear()
+    + getComponent() JComponent
+  }
+  interface RunDebugService {
+    + run(RunConfiguration)
+    + debug(RunConfiguration)
+    + stop()
+    + getState() State
+    + listMainClasses(Path) List<String>
+  }
+  interface MarkdownViewService {
+    + setDocument(Path)
+    + updateContent(String)
+    + getContent() String
+    + revealQuestion(int)
+    + getComponent() JComponent
+  }
+  interface WordViewService {
+    + setDocument(Path)
+    + reload()
+    + revealSection(String)
+    + insertSectionText(String, String) boolean
+    + getComponent() JComponent
+  }
+  interface AiService {
+    + complete(Request) String
+    + name() String
+  }
+  class IdeServices <<facade>> {
+    + {static} register(Class<T>, T)
+    + {static} find(Class<T>) Optional<T>
+    + {static} available(Class<?>) boolean
+    + {static} displayName(Class<?>) String
+  }
+  class RunDebugService.RunConfiguration {
+    + Path projectRoot
+    + Path file
+    + String mainClass
+  }
+}
+
+package "core" #FBF7EF {
+  class ServiceRegistry {
+    - Map<Class<?>, Object> services
+    + register(Class<T>, T)
+    + get(Class<T>) Optional<T>
+    + isAvailable(Class<?>) boolean
+    + addRegistrationListener(Consumer<Class<?>>)
+  }
+}
+
+package "ui（宿主）" #FFFFFF {
+  class MainFrame
+  class ToolWindowPanel {
+    - JPanel terminalSlot
+    - JPanel consoleSlot
+    + refreshSlots()
+  }
+  class SidebarPanel {
+    + refreshServiceSlots()
+  }
+  class PlaceholderPanel {
+    + PlaceholderPanel(String, Class<?>, String)
+  }
+}
+
+IdeServices ..> ServiceRegistry : 门面
+MainFrame ..> IdeServices
+ToolWindowPanel ..> IdeServices : 有实现就替换占位
+SidebarPanel ..> IdeServices
+PlaceholderPanel ..> ServiceRegistry : 展示接入方式
+MainFrame ..> TerminalService : Ctrl+`
+MainFrame ..> RunDebugService : Shift+F10 / F9
+MainFrame ..> DebugConsoleService
+MainFrame ..> ProjectExplorerService
+SidebarPanel ..> MarkdownViewService
+SidebarPanel ..> WordViewService
+ToolWindowPanel ..> PlaceholderPanel : 未接入时
+
+note bottom of ServiceRegistry
+  未注册时 IDE 不崩溃：
+  显示占位面板 + 提示接口名，
+  注册后自动替换为真实实现。
+  这就是"先定接口、后接实现"。
+end note
+
+@enduml

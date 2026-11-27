@@ -1,0 +1,135 @@
+@startuml 03-class-report
+' ============================================================
+'  Xiao_Bai_coding —— 实验报告（AI + Word）子系统类图
+' ============================================================
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultFontName "Microsoft YaHei"
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #4A5563
+  ArrowColor #4A5563
+  HeaderBackgroundColor #EAF1FB
+}
+
+package "report（应用/领域）" #F2F8F2 {
+  enum ReportSection {
+    DIFFICULTY
+    SUMMARY
+    + String label
+    + String keyword
+  }
+
+  class ReportContent {
+    - List<Note> difficultyNotes
+    - List<Note> summaryNotes
+    + notesFor(ReportSection) List<Note>
+    + materialFor(ReportSection) String
+    + isEmpty() boolean
+    + {static} from(List<Snapshot>) ReportContent
+  }
+
+  class ReportContent.Note {
+    + String text
+    + String source
+  }
+
+  class ReportService {
+    - ProjectConfig config
+    - SourceProvider sourceProvider
+    + collect() ReportContent
+    + resolveAi() AiService
+    + generate(ReportSection, ReportContent) String
+    + generateAll(ReportContent) Result
+    + writeToWord(String, String) WordReportWriter.Result
+  }
+
+  class AiPromptBuilder <<utility>> {
+    + {static} systemPrompt(ReportSection) String
+    + {static} userPrompt(ReportSection, ReportContent, ProjectConfig) String
+  }
+
+  class OfflineAiService {
+    + complete(Request) String
+    + name() String
+  }
+
+  class HttpAiService {
+    - String baseUrl
+    - String apiKey
+    - String model
+    + complete(Request) String
+    + {static} fromSettings(Settings) HttpAiService
+  }
+
+  class WordReportWriter <<utility>> {
+    + {static} write(Path, Path, String, String, ProjectConfig) Result
+  }
+
+  class WordReportWriter.Result {
+    + Path output
+    + boolean difficultyFilled
+    + boolean summaryFilled
+    + List<String> warnings
+  }
+}
+
+package "docx（基础设施）" #FBF7EF {
+  class DocxTemplate {
+    - String documentXml
+    + {static} load(Path) DocxTemplate
+    + setRowContentByLabel(String, List<String>) boolean
+    + setCellText(int, int, int, String) boolean
+    + getCellText(int, int, int) String
+    + save(Path)
+    + listRowLabels() List<String>
+  }
+  class ZipArchive {
+    + {static} read(Path) ZipArchive
+    + getText(String) String
+    + putText(String, String)
+    + write(Path)
+  }
+}
+
+package "api（契约层）" #FDF2F2 {
+  interface AiService {
+    + complete(Request) String
+    + name() String
+  }
+  class AiService.Request {
+    + String systemPrompt
+    + String userPrompt
+  }
+}
+
+package "ui" #FFFFFF {
+  class ReportPanel {
+    + extract()
+    + runAi()
+    + writeWord()
+  }
+  class SidebarPanel
+}
+
+ReportPanel --> ReportService
+SidebarPanel *-- ReportPanel
+ReportService ..> ReportContent : 聚合素材
+ReportService ..> ReportSection
+ReportService ..> AiPromptBuilder : 构造提示词
+ReportService --> AiService : 依赖抽象
+ReportService ..> WordReportWriter
+ReportContent *-- Note
+AiService <|.. OfflineAiService : 离线兜底
+AiService <|.. HttpAiService : OpenAI 兼容
+WordReportWriter ..> DocxTemplate
+DocxTemplate --> ZipArchive : 读写 zip 条目
+
+note bottom of DocxTemplate
+  只替换目标 <w:tc> 内容，
+  其余 XML 逐字节保留 =>
+  字体字号与模板正文完全一致
+end note
+
+@enduml

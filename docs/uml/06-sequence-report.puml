@@ -1,0 +1,56 @@
+@startuml 06-sequence-report
+' ============================================================
+'  时序图：SSS/TTT → AI 总结 → 写入 Word 模板两个栏目
+' ============================================================
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam sequence {
+  ArrowColor #4A5563
+  ActorBorderColor #4A5563
+  LifeLineBorderColor #B9C2CC
+  ParticipantBackgroundColor #EAF1FB
+  ParticipantBorderColor #4A5563
+}
+autonumber
+
+actor "学生" as User
+participant "ReportPanel\n(右侧\"实验报告\")" as Panel
+participant "ReportService" as Service
+participant "ReportContent\n(素材)" as Content
+participant "AiPromptBuilder" as Prompt
+participant "AiService\n(HTTP / 离线)" as AI
+participant "WordReportWriter" as Writer
+participant "DocxTemplate\n(字符串级修补)" as Docx
+participant "Lab02 实验报告.docx" as Out
+
+User -> Panel : 点"提取要点"
+Panel -> Service : collect()
+Service -> Content : from(所有 Java 源码快照)
+Content --> Panel : 难点 n 条 / 心得 m 条（带 文件:行号）
+
+User -> Panel : 点"AI 总结"
+Panel -> Panel : SwingWorker（后台线程，界面不卡）
+Panel -> Service : generateAll(content)
+Service -> Prompt : systemPrompt(DIFFICULTY) + userPrompt(...)
+Prompt --> Service : 约束风格与格式的提示词
+Service -> AI : complete(Request)
+alt 已配置 ai.provider=http
+    AI --> Service : OpenAI 兼容接口返回文本
+else 未配置或断网
+    AI --> Service : 离线启发式：仅重组学生自己的文字
+end
+Service --> Panel : 两段正文（可手工微调）
+Panel -> User : 显示在"重点难点/心得"两个文本框
+
+User -> Panel : 点"写入 Word 报告"
+Panel -> Service : writeToWord(difficulty, summary)
+Service -> Writer : write(模板, 输出, 两段文字, config)
+Writer -> Docx : load(模板)
+Writer -> Docx : setRowContentByLabel("重点难点", 段落)
+Docx -> Docx : 只重建该 <w:tc> 内的 <w:p>，保留 tcPr
+Writer -> Docx : setRowContentByLabel("心得", 段落)
+Writer -> Docx : 补全 姓名/学号/班级/实验名称（已有内容不覆盖）
+Writer -> Out : save()
+Out --> User : 字体字号继承正文样式，可直接提交
+
+@enduml
