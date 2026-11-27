@@ -138,6 +138,20 @@ public final class MainFrame extends JFrame {
         IdeActions.register(this);
         buildUi();
         installEvents();
+        installExplorerService();
+        com.xiaobai.ide.core.ServiceRegistry.get().addRegistrationListener(new Consumer<Class<?>>() {
+            @Override
+            public void accept(Class<?> type) {
+                if (type == com.xiaobai.ide.api.ProjectExplorerService.class) {
+                    javax.swing.SwingUtilities.invokeLater(new Runnable() {
+                        @Override
+                        public void run() {
+                            installExplorerService();
+                        }
+                    });
+                }
+            }
+        });
         installHooks();
         addWindowListener(new WindowAdapter() {
             @Override
@@ -321,6 +335,11 @@ public final class MainFrame extends JFrame {
             @Override
             public void accept(Events.FileOpenedEvent event) {
                 projectView.reveal(event.file);
+                com.xiaobai.ide.api.ProjectExplorerService explorer =
+                        IdeServices.orNull(com.xiaobai.ide.api.ProjectExplorerService.class);
+                if (explorer != null && event.file != null) {
+                    explorer.revealFile(event.file);
+                }
                 statusBar.updateForEditor(currentEditor());
             }
         });
@@ -362,6 +381,7 @@ public final class MainFrame extends JFrame {
         installHooks();
         syncService.initialize();
         sidebar.setProject(config);
+        notifyExplorerProjectOpened(root);
 
         syncService.addListener(new Consumer<LabDocument>() {
             @Override
@@ -805,13 +825,26 @@ public final class MainFrame extends JFrame {
     public void toggleProjectView() {
         com.xiaobai.ide.api.LayoutService layout = layoutService();
         if (layout != null) {
-            layout.setProjectViewVisible(!projectView.isVisible());
+            layout.setProjectViewVisible(!isProjectViewVisible());
             return;
         }
-        boolean visible = projectView.isVisible();
-        projectView.setVisible(!visible);
+        java.awt.Component left = outerSplit.getLeftComponent();
+        boolean visible = left != null && left.isVisible();
+        if (left != null) {
+            left.setVisible(!visible);
+        }
         outerSplit.setDividerLocation(visible ? 0 : 250);
         revalidate();
+    }
+
+    /** 左侧（项目视图）当前是否可见，兼容"被 C 模块替换过"的情况。 */
+    public boolean isProjectViewVisible() {
+        com.xiaobai.ide.api.LayoutService layout = layoutService();
+        if (layout != null) {
+            return layout.isProjectViewVisible();
+        }
+        java.awt.Component left = outerSplit.getLeftComponent();
+        return left != null && left.isVisible();
     }
 
     public void toggleToolWindow() {
@@ -851,6 +884,56 @@ public final class MainFrame extends JFrame {
      */
     public com.xiaobai.ide.api.LayoutService layoutService() {
         return IdeServices.orNull(com.xiaobai.ide.api.LayoutService.class);
+    }
+
+    // ================================================================== 资源管理器接入
+
+    private boolean explorerWired;
+
+    /**
+     * 把 {@link com.xiaobai.ide.api.ProjectExplorerService} 接到主窗口：
+     * 用对方的组件替换左侧工具窗口，并把"选中文件"事件转成"打开文件"。
+     *
+     * <p>在构造时调用一次，并通过 {@link com.xiaobai.ide.core.ServiceRegistry}
+     * 的注册监听器在对方后注册时再调用一次。</p>
+     */
+    public void installExplorerService() {
+        final com.xiaobai.ide.api.ProjectExplorerService explorer =
+                IdeServices.orNull(com.xiaobai.ide.api.ProjectExplorerService.class);
+        if (explorer == null) {
+            return;
+        }
+        javax.swing.JComponent component = explorer.getComponent();
+        if (component != null && component != outerSplit.getLeftComponent()) {
+            outerSplit.setLeftComponent(component);
+            outerSplit.setDividerLocation(250);
+            revalidate();
+        }
+        if (!explorerWired) {
+            explorerWired = true;
+            explorer.addSelectionListener(new Consumer<Path>() {
+                @Override
+                public void accept(Path path) {
+                    if (path != null && Files.isRegularFile(path)) {
+                        openFile(path);
+                    }
+                }
+            });
+        }
+        if (config != null) {
+            explorer.openProject(config.getProjectRoot());
+        }
+        statusBar.showMessage("资源管理器已接入", false);
+    }
+
+    /** 项目打开后通知资源管理器（若已接入）。 */
+    private void notifyExplorerProjectOpened(Path root) {
+        com.xiaobai.ide.api.ProjectExplorerService explorer =
+                IdeServices.orNull(com.xiaobai.ide.api.ProjectExplorerService.class);
+        if (explorer != null) {
+            explorer.openProject(root);
+            installExplorerService();
+        }
     }
 
     // ================================================================== 访问器

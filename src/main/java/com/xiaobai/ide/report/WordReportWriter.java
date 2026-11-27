@@ -31,17 +31,29 @@ public final class WordReportWriter {
         public final Path output;
         public final boolean difficultyFilled;
         public final boolean summaryFilled;
+        /**
+         * 是否由 Word 编辑器模块（{@code WordViewService}）直接写入内存文档。
+         *
+         * <p>为 true 时磁盘上的 docx 还没有变化，IDE 不应再调用
+         * {@code setDocument/reload}，否则会把用户未保存的编辑冲掉。</p>
+         */
+        public final boolean viaView;
         public final List<String> warnings = new ArrayList<String>();
 
         /** 由 Word 编辑器模块直接写入文档模型时使用（不经过 docx 文件）。 */
         static Result viaView(Path document, boolean difficultyFilled, boolean summaryFilled) {
-            return new Result(document, difficultyFilled, summaryFilled);
+            return new Result(document, difficultyFilled, summaryFilled, true);
         }
 
         Result(Path output, boolean difficultyFilled, boolean summaryFilled) {
+            this(output, difficultyFilled, summaryFilled, false);
+        }
+
+        Result(Path output, boolean difficultyFilled, boolean summaryFilled, boolean viaView) {
             this.output = output;
             this.difficultyFilled = difficultyFilled;
             this.summaryFilled = summaryFilled;
+            this.viaView = viaView;
         }
 
         public boolean isOk() {

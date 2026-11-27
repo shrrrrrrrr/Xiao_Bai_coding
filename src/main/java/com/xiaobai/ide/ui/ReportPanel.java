@@ -264,11 +264,15 @@ public final class ReportPanel extends JPanel {
             }
             statusLabel.setText("已写入 " + result.output.getFileName());
             statusLabel.setForeground(Theme.SUCCESS);
-            // 通知 Word 编辑器刷新（若已接入）
-            IdeServices.find(WordViewService.class).ifPresent(service -> {
-                service.setDocument(result.output);
-                service.reload();
-            });
+            // 只有"退回直接改 docx"时才需要让 Word 编辑器重新读盘；
+            // 走 Word 编辑器通道时文档还在内存里，重新 setDocument 会冲掉未保存编辑。
+            if (!result.viaView) {
+                IdeServices.find(WordViewService.class).ifPresent(service -> {
+                    service.setDocument(result.output);
+                    service.reload();
+                    service.revealSection(ReportSection.DIFFICULTY.label);
+                });
+            }
             EventBus.get().publish(new Events.StatusMessageEvent(
                     "实验报告已生成：" + result.output.getFileName().toString()));
             JOptionPane.showMessageDialog(this, message.toString(), "写入完成",

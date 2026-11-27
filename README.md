@@ -191,7 +191,9 @@ build.bat -Test
 | [`docs/design.md`](docs/design.md) | 面向对象设计思路、设计模式、数据结构、异常处理、取舍 |
 | [`docs/api-integration.md`](docs/api-integration.md) | 6 个模块 + AI 的接入代码与契约 |
 | [`docs/keymap.md`](docs/keymap.md) | 完整快捷键表与 IDEA 差异说明 |
-| [`docs/uml/`](docs/uml/) | PlantUML 源文件（8 张图）+ 渲染与讲图建议 |
+| [docs/uml/](docs/uml/) | PlantUML 源文件（8 张图）+ 渲染与讲图建议 |
+| [docs/uml/integrated/](docs/uml/integrated/) | **整合版 UML**（总览/接口契约/完整类图/跨模块时序）+ 接口统一说明 |
+| [docs/handoff/](docs/handoff/) | **给 B/C/D 三位同学的对接文档**（每人一份，可直接转发） |
 
 ---
 
