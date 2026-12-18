@@ -34,7 +34,7 @@ import java.util.Map;
 /**
  * 编辑器工作区：多标签、打开/保存/关闭、每标签自带查找栏。
  */
-public final class EditorTabs extends JPanel {
+public final class EditorTabs extends JPanel implements Themed {
 
     private static final long serialVersionUID = 1L;
 
@@ -390,5 +390,33 @@ public final class EditorTabs extends JPanel {
 
     public JTabbedPane getTabs() {
         return tabs;
+    }
+
+    @Override
+    public void applyTheme(boolean dark) {
+        setBackground(Theme.panelBg());
+        tabs.setBackground(Theme.panelBg());
+        tabs.setForeground(Theme.text());
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            java.awt.Component header = tabs.getTabComponentAt(i);
+            if (header instanceof JPanel) {
+                for (java.awt.Component child : ((JPanel) header).getComponents()) {
+                    if (child instanceof JLabel) {
+                        child.setForeground(Theme.text());
+                    } else if (child instanceof JButton) {
+                        child.setForeground(Theme.textMuted());
+                        ((JButton) child).setBackground(Theme.panelBg());
+                    }
+                }
+            }
+            java.awt.Component content = tabs.getComponentAt(i);
+            if (content instanceof TabContent) {
+                TabContent tab = (TabContent) content;
+                tab.setBackground(Theme.panelBg());
+                tab.editor.applyTheme(com.xiaobai.ide.editor.theme.EditorTheme.current());
+                tab.findBar.applyTheme(dark);
+            }
+        }
+        repaint();
     }
 }

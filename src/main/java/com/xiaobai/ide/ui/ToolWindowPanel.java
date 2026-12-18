@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  * <p>终端与调试控制台优先使用其它模块注册的实现；未注册时显示
  * {@link PlaceholderPanel}，并保持"占位 → 自动替换"的能力。</p>
  */
-public final class ToolWindowPanel extends JPanel {
+public final class ToolWindowPanel extends JPanel implements Themed {
 
     private static final long serialVersionUID = 1L;
 
@@ -127,5 +127,28 @@ public final class ToolWindowPanel extends JPanel {
 
     public void selectLog() {
         showTab(2);
+    }
+
+    @Override
+    public void applyTheme(boolean dark) {
+        setBackground(Theme.panelBg());
+        tabs.setBackground(Theme.panelBg());
+        tabs.setForeground(Theme.text());
+        logArea.setBackground(dark ? new java.awt.Color(0x2B, 0x2B, 0x2B) : new java.awt.Color(0xFA, 0xFA, 0xFA));
+        logArea.setForeground(dark ? new java.awt.Color(0xB8, 0xC2, 0xCC) : Theme.TEXT);
+        logArea.setCaretColor(Theme.text());
+        terminalSlot.setBackground(Theme.panelBg());
+        consoleSlot.setBackground(Theme.panelBg());
+        for (java.awt.Component child : terminalSlot.getComponents()) {
+            if (child instanceof Themed) {
+                ((Themed) child).applyTheme(dark);
+            }
+        }
+        for (java.awt.Component child : consoleSlot.getComponents()) {
+            if (child instanceof Themed) {
+                ((Themed) child).applyTheme(dark);
+            }
+        }
+        repaint();
     }
 }

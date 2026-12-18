@@ -56,6 +56,13 @@ public final class SyntaxHighlighter {
                 case KEYWORD:
                     StyleConstants.setBold(attrs, true);
                     break;
+                case METHOD:
+                    // IDEA 里方法调用略加粗，视觉上更"跳"
+                    StyleConstants.setBold(attrs, false);
+                    break;
+                case CONSTANT:
+                    StyleConstants.setItalic(attrs, true);
+                    break;
                 case LINE_COMMENT:
                 case BLOCK_COMMENT:
                 case JAVADOC:

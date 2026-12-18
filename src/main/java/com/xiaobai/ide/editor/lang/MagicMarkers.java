@@ -172,4 +172,9 @@ public final class MagicMarkers {
         }
         return n;
     }
+
+    /** 判断某个 token 是否属于"会被写进实验文档"的魔法注释。 */
+    public static boolean isMagicToken(Token token) {
+        return token != null && token.type == TokenType.MAGIC_COMMENT;
+    }
 }

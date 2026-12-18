@@ -153,6 +153,12 @@ public final class MainFrame extends JFrame {
             }
         });
         installHooks();
+        // 启动时按用户上次选择初始化主题（默认浅色），保证首屏就是正确配色
+        boolean startDark = EditorTheme.current().dark;
+        Theme.apply(startDark);
+        Theme.refreshTree(this, startDark);
+        applyChromeTheme(startDark);
+        statusBar.setDark(startDark);
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
@@ -191,6 +197,14 @@ public final class MainFrame extends JFrame {
         mainSplit.setResizeWeight(1.0);
         mainSplit.setDividerLocation(620);
         mainSplit.setBorder(null);
+
+        // 三个分隔条统一：连续重绘（拖动时实时跟手）、加宽热区、不要一键折叠箭头
+        for (JSplitPane split : new JSplitPane[]{workSplit, outerSplit, mainSplit}) {
+            split.setContinuousLayout(true);
+            split.setDividerSize(9);
+            split.setOneTouchExpandable(false);
+            split.setBorder(BorderFactory.createEmptyBorder());
+        }
 
         root.add(mainSplit, BorderLayout.CENTER);
         root.add(statusBar, BorderLayout.SOUTH);
@@ -345,12 +359,29 @@ public final class MainFrame extends JFrame {
         });
     }
 
-    /** 装配魔法注释钩子（QQQ 展开、粘贴图片）。 */
+    /**
+     * 装配魔法注释钩子（QQQ 展开、粘贴图片）。
+     *
+     * <p>打字钩子用 {@link java.util.function.Supplier} 延迟取同步器：
+     * 即使还没打开项目，QQQ 也能展开成注释（只是暂时没有文档可写），
+     * 打开项目后自动用新的同步器，<b>不需要重新安装钩子</b>。</p>
+     */
     private void installHooks() {
-        if (syncService != null) {
-            JavaEditor.setTypingHook(new MagicTrigger(syncService));
-            JavaEditor.setImagePasteHook(new MagicImageService(syncService));
-        }
+        JavaEditor.setTypingHook(new MagicTrigger(new java.util.function.Supplier<MarkdownSyncService>() {
+            @Override
+            public MarkdownSyncService get() {
+                return syncService;
+            }
+        }));
+        JavaEditor.setImagePasteHook(new com.xiaobai.ide.editor.JavaEditor.ImagePasteHook() {
+            @Override
+            public boolean onImagePasted(JavaEditor editor, java.awt.Image image) {
+                if (syncService == null) {
+                    return false;
+                }
+                return new MagicImageService(syncService).onImagePasted(editor, image);
+            }
+        });
     }
 
     // ================================================================== 项目
@@ -374,8 +405,23 @@ public final class MainFrame extends JFrame {
         sidebar = new SidebarPanel(syncService, reportService);
         sidebar.installServiceWatcher();
         sidebar.setProject(config);
+        sidebar.setMinimumSize(new Dimension(380, 200));
+        sidebar.setPreferredSize(new Dimension(470, 600));
         workSplit.setRightComponent(sidebar);
-        workSplit.setDividerLocation(Math.max(600, getWidth() - 470));
+        // 侧栏是在主题初始化之后才创建的，必须补一次主题应用，
+        // 否则深色模式下它仍然是浅色。
+        Theme.refreshTree(sidebar, Theme.isDark());
+        // 注意：这里必须用 workSplit 自己的宽度算，不能用窗口宽度——
+        // 左侧项目视图已经占掉 250px，用窗口宽度会把右侧栏压成一条缝。
+        SwingUtilities.invokeLater(new Runnable() {
+            @Override
+            public void run() {
+                int width = workSplit.getWidth();
+                if (width > 0) {
+                    workSplit.setDividerLocation(Math.max(520, width - 470));
+                }
+            }
+        });
 
         projectView.setProjectRoot(root);
         installHooks();
@@ -451,6 +497,12 @@ public final class MainFrame extends JFrame {
                         Path key = editor.getFile().toAbsolutePath().normalize();
                         seen.add(key);
                         list.add(new Snapshot(editor.getFile(), editor.getText(), editor.isDirty()));
+                    } else {
+                        // 新建后尚未保存的缓冲区也要参与同步：
+                        // 否则用户刚打开 IDE 就敲 QQQ，右侧栏会一直空白。
+                        String name = editor.getDisplayName();
+                        list.add(new Snapshot(null, editor.getText(), true));
+                        Log.info("同步未命名缓冲区: " + name);
                     }
                 }
                 for (Path file : config.listJavaFiles()) {
@@ -705,19 +757,68 @@ public final class MainFrame extends JFrame {
         statusBar.showMessage("字号已恢复默认", false);
     }
 
-    /** 深浅主题切换。 */
+    /** 深浅主题切换（全局：菜单/工具栏/标签页/项目树/侧边栏/状态栏/对话框一起变）。 */
     public void toggleTheme() {
-        boolean dark = EditorTheme.current().dark;
-        EditorTheme theme = dark ? EditorTheme.LIGHT : EditorTheme.DARK;
+        boolean toDark = !EditorTheme.current().dark;
+        EditorTheme theme = toDark ? EditorTheme.DARK : EditorTheme.LIGHT;
         EditorTheme.setCurrent(theme);
-        Settings.get().setString("editor.theme", theme.dark ? "dark" : "light");
+        Settings.get().setString("editor.theme", toDark ? "dark" : "light");
         Settings.get().save();
+
+        // 1) 先换 UIManager 色板
+        Theme.apply(toDark);
+        // 2) 刷新整棵组件树：标准组件换 UI 委托，自绘面板回调 Themed.applyTheme
+        Theme.refreshTree(this, toDark);
+        // 3) 编辑器本体与应用栏（菜单/工具栏）单独刷新
         for (JavaEditor editor : editorTabs.getEditors()) {
             editor.applyTheme(theme);
         }
-        statusBar.setDark(theme.dark);
-        statusBar.showMessage("已切换到" + (theme.dark ? "深色" : "浅色") + "主题", false);
+        applyChromeTheme(toDark);
+        statusBar.setDark(toDark);
+        statusBar.showMessage("已切换到" + (toDark ? "深色" : "浅色") + "主题", false);
+        SwingUtilities.updateComponentTreeUI(this);
         repaint();
+    }
+
+    /** 刷新菜单栏、工具栏、分割条等"窗口外壳"的颜色。 */
+    private void applyChromeTheme(boolean dark) {
+        if (getJMenuBar() != null) {
+            getJMenuBar().setOpaque(true);
+            getJMenuBar().setBackground(Theme.panelHeader());
+            for (int i = 0; i < getJMenuBar().getMenuCount(); i++) {
+                JMenu menu = getJMenuBar().getMenu(i);
+                if (menu == null) {
+                    continue;
+                }
+                menu.setBackground(Theme.panelHeader());
+                menu.setForeground(Theme.text());
+                for (int j = 0; j < menu.getItemCount(); j++) {
+                    JMenuItem item = menu.getItem(j);
+                    if (item != null) {
+                        item.setForeground(Theme.text());
+                    }
+                }
+            }
+        }
+        for (java.awt.Component component : getContentPane().getComponents()) {
+            if (component instanceof JToolBar) {
+                component.setBackground(Theme.panelBg());
+                for (java.awt.Component button : ((JToolBar) component).getComponents()) {
+                    button.setBackground(Theme.panelBg());
+                    if (button instanceof JButton) {
+                        ((JButton) button).setForeground(Theme.text());
+                    } else if (button instanceof JLabel) {
+                        ((JLabel) button).setForeground(Theme.accent());
+                    }
+                }
+            }
+        }
+        for (JSplitPane split : new JSplitPane[]{workSplit, outerSplit, mainSplit}) {
+            if (split != null) {
+                split.setBackground(Theme.panelBg());
+                split.setBorder(javax.swing.BorderFactory.createEmptyBorder());
+            }
+        }
     }
 
     // ================================================================== 运行与调试

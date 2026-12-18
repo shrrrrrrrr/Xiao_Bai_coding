@@ -33,6 +33,10 @@ public final class EditorTheme {
     public final Color unmatchedBracket;
     public final Color keyword;
     public final Color identifier;
+    public final Color className;
+    public final Color method;
+    public final Color field;
+    public final Color constant;
     public final Color annotation;
     public final Color string;
     public final Color textBlock;
@@ -53,7 +57,8 @@ public final class EditorTheme {
                         Color background, Color foreground, Color caret, Color selection,
                         Color currentLine, Color gutterBackground, Color gutterForeground,
                         Color gutterCurrentLine, Color gutterBorder, Color matchedBracket,
-                        Color unmatchedBracket, Color keyword, Color identifier, Color annotation,
+                        Color unmatchedBracket, Color keyword, Color identifier, Color className,
+                        Color method, Color field, Color constant, Color annotation,
                         Color string, Color textBlock, Color charLiteral, Color number,
                         Color lineComment, Color blockComment, Color javadoc, Color magicBackground,
                         Color magicForeground, Color operator, Color punctuation, Color invalid,
@@ -73,6 +78,10 @@ public final class EditorTheme {
         this.unmatchedBracket = unmatchedBracket;
         this.keyword = keyword;
         this.identifier = identifier;
+        this.className = className;
+        this.method = method;
+        this.field = field;
+        this.constant = constant;
         this.annotation = annotation;
         this.string = string;
         this.textBlock = textBlock;
@@ -106,6 +115,10 @@ public final class EditorTheme {
             new Color(0xFF, 0xB4, 0xB4),   // unmatched bracket
             new Color(0x00, 0x33, 0xB3),   // keyword
             new Color(0x1F, 0x1F, 0x1F),   // identifier
+            new Color(0x00, 0x00, 0x00),   // className（IDEA Light: 类名黑色）
+            new Color(0x00, 0x62, 0x7A),   // method（IDEA Light: 方法调用深青）
+            new Color(0x87, 0x10, 0x94),   // field（IDEA Light: 字段紫）
+            new Color(0x87, 0x10, 0x94),   // constant（IDEA Light: 静态常量紫，斜体）
             new Color(0x9E, 0x88, 0x0D),   // annotation
             new Color(0x06, 0x7D, 0x17),   // string
             new Color(0x06, 0x7D, 0x17),   // text block
@@ -138,6 +151,10 @@ public final class EditorTheme {
             new Color(0x7F, 0x33, 0x33),
             new Color(0xCC, 0x78, 0x32),
             new Color(0xA9, 0xB7, 0xC6),
+            new Color(0xA9, 0xB7, 0xC6),
+            new Color(0xFF, 0xC6, 0x6D),
+            new Color(0x98, 0x76, 0xAA),
+            new Color(0x98, 0x76, 0xAA),
             new Color(0xBB, 0xA0, 0x3C),
             new Color(0x6A, 0x87, 0x59),
             new Color(0x6A, 0x87, 0x59),
@@ -252,6 +269,14 @@ public final class EditorTheme {
                 return punctuation;
             case INVALID:
                 return invalid;
+            case CLASS_NAME:
+                return className;
+            case METHOD:
+                return method;
+            case FIELD:
+                return field;
+            case CONSTANT:
+                return constant;
             case IDENTIFIER:
             default:
                 return identifier;

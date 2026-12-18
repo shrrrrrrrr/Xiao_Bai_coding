@@ -10,8 +10,11 @@
 ## 1. 三十秒上手
 
 ```bat
-build.bat -Test      :: 编译 + 打包 + 跑自检
-run.bat              :: 启动 IDE（首次会自动创建示例工程）
+build.bat -Test           :: 编译 + 打包 + 跑自检（66 项）
+run.bat                   :: 启动 IDE（首次自动创建示例工程）
+tools.bat snapshot        :: 生成浅色界面快照 build\snapshots\ui-light.png
+tools.bat snapshot dark   :: 生成深色界面快照
+tools.bat magic           :: 端到端验证“敲 QQQ → 文档出现小节”
 ```
 
 或者直接：
@@ -23,8 +26,10 @@ java -jar build\dist\XiaoBaiCoding.jar D:\我的项目     :: 打开指定项目
 
 启动后默认打开 `~/XiaoBaiProjects/Lab02`，里面有带注释示例的 `src/lab02/Main.java`。
 
----
+> 界面配图可以直接用 `tools.bat snapshot` / `tools.bat snapshot dark` 生成，
+> 分别对应浅色与深色两套主题（见 `build/snapshots/`）。
 
+---
 ## 2. 三个立刻能试的功能
 
 ### ① 敲 `QQQ` —— 在代码里写实验文档
@@ -170,7 +175,11 @@ meta.studentName=BUAAer
 ## 7. 质量保证
 
 ```bat
-build.bat -Test
+build.bat -Test          :: 编译 + 打包 + 跑自检（66 项）
+run.bat                  :: 启动 IDE（首次自动创建示例工程）
+tools.bat snapshot       :: 生成浅色界面快照 build\snapshots\ui-light.png
+tools.bat snapshot dark   :: 生成深色界面快照
+tools.bat magic          :: 端到端验证“敲 QQQ → 文档出现小节”
 ```
 
 自检覆盖（66 项，全部不启动窗口）：

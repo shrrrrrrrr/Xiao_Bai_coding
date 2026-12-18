@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  * {@code WordViewService}）；没有注册时使用本项目自带的预览与 AI 面板，
  * 保证功能完整可演示。</p>
  */
-public final class SidebarPanel extends JPanel {
+public final class SidebarPanel extends JPanel implements Themed {
 
     private static final long serialVersionUID = 1L;
 
@@ -64,6 +64,10 @@ public final class SidebarPanel extends JPanel {
         if (config != null) {
             preview.render(syncService.getLastDocument());
         }
+        // 显式补一次主题：侧栏可能在主题初始化之后才创建
+        preview.applyTheme(Theme.isDark());
+        reportPanel.applyTheme(Theme.isDark());
+        applyTheme(Theme.isDark());
     }
 
     /** 若 Markdown 模块接入，替换占位页签内容。 */
@@ -111,5 +115,18 @@ public final class SidebarPanel extends JPanel {
                 }
             }
         });
+    }
+
+    @Override
+    public void applyTheme(boolean dark) {
+        setBackground(Theme.panelBg());
+        tabs.setBackground(Theme.panelBg());
+        tabs.setForeground(Theme.text());
+        if (markdownSlot instanceof javax.swing.JComponent) {
+            markdownSlot.setBackground(Theme.panelBg());
+        }
+        preview.applyTheme(dark);
+        reportPanel.applyTheme(dark);
+        repaint();
     }
 }

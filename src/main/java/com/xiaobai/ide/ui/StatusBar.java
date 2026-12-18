@@ -21,7 +21,7 @@ import java.awt.event.ActionListener;
 /**
  * 底部状态栏：光标位置、缩进、编码、魔法注释统计、AI 服务状态与临时提示。
  */
-public final class StatusBar extends JPanel {
+public final class StatusBar extends JPanel implements Themed {
 
     private static final long serialVersionUID = 1L;
 
@@ -123,6 +123,17 @@ public final class StatusBar extends JPanel {
         Color bg = dark ? new Color(0x3C, 0x3F, 0x41) : Theme.STATUS_BG;
         setBackground(bg);
         messageLabel.setForeground(dark ? new Color(0xD5, 0xD9, 0xDD) : Theme.TEXT);
+        for (JLabel label : new JLabel[]{positionLabel, indentLabel, fileLabel, magicLabel, aiLabel, encodingLabel}) {
+            label.setForeground(dark ? new Color(0x8B, 0x95, 0x9F) : Theme.TEXT_MUTED);
+        }
         repaint();
+    }
+
+    @Override
+    public void applyTheme(boolean dark) {
+        setDark(dark);
+        setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.border()),
+                BorderFactory.createEmptyBorder(3, 10, 3, 10)));
     }
 }

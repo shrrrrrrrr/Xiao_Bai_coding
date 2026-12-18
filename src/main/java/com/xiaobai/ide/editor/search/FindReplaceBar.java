@@ -463,4 +463,27 @@ public final class FindReplaceBar extends JPanel {
     public String getQuery() {
         return findField.getText();
     }
+
+    /** 跟随全局深浅主题。 */
+    public void applyTheme(boolean dark) {
+        java.awt.Color bg = dark ? new java.awt.Color(0x3C, 0x3F, 0x41) : new java.awt.Color(0xF2, 0xF4, 0xF7);
+        java.awt.Color fg = dark ? new java.awt.Color(0xC9, 0xD1, 0xD9) : new java.awt.Color(0x1F, 0x23, 0x28);
+        java.awt.Color line = dark ? new java.awt.Color(0x29, 0x2B, 0x2D) : new java.awt.Color(0xD6, 0xDC, 0xE4);
+        setBackground(bg);
+        setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, line),
+                BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+        findField.setBackground(dark ? new java.awt.Color(0x2B, 0x2B, 0x2B) : java.awt.Color.WHITE);
+        findField.setForeground(fg);
+        findField.setCaretColor(fg);
+        replaceField.setBackground(dark ? new java.awt.Color(0x2B, 0x2B, 0x2B) : java.awt.Color.WHITE);
+        replaceField.setForeground(fg);
+        replaceField.setCaretColor(fg);
+        status.setForeground(dark ? new java.awt.Color(0x8B, 0x95, 0x9F) : new java.awt.Color(0x77, 0x77, 0x77));
+        caseSensitive.setForeground(fg);
+        regex.setForeground(fg);
+        closeButton.setForeground(fg);
+        closeButton.setBackground(bg);
+        repaint();
+    }
 }

@@ -8,63 +8,82 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.GridLayout;
 
 /**
  * 占位面板：某个模块还没接入时显示它。
  *
  * <p>它不是一块空白，而是明确告诉使用者：这里是哪个接口、由谁实现、怎么接入。
- * 评审/答辩时能直观地看到"接口先定好、实现可插拔"这件事。</p>
+ * 评审/答辩时能直观看到"接口先定好、实现可插拔"。</p>
  */
-public final class PlaceholderPanel extends JPanel {
+public final class PlaceholderPanel extends JPanel implements Themed {
 
     private static final long serialVersionUID = 1L;
 
+    private final JPanel header = new JPanel(new GridLayout(2, 1, 0, 2));
+    private final JLabel nameLabel;
+    private final JLabel apiLabel;
+    private final JTextArea body = new JTextArea();
+
     public PlaceholderPanel(String title, Class<?> serviceType, String hint) {
         setLayout(new BorderLayout());
-        setBackground(Theme.PANEL_BG);
+        setBackground(Theme.panelBg());
 
-        JPanel header = new JPanel();
-        header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
-        header.setBackground(Theme.ACCENT_LIGHT);
+        header.setBackground(Theme.accentLight());
         header.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER),
-                BorderFactory.createEmptyBorder(12, 14, 12, 14)));
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.border()),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
 
-        JLabel name = new JLabel("「" + title + "」尚未接入");
-        name.setFont(Theme.ui(Font.BOLD, 14));
-        name.setForeground(Theme.ACCENT);
-        header.add(name);
-        header.add(Box.createVerticalStrut(6));
-
-        JLabel api = new JLabel("对接接口：" + serviceType.getName());
-        api.setFont(Theme.mono(12));
-        api.setForeground(Theme.TEXT_MUTED);
-        header.add(api);
-
+        nameLabel = new JLabel("「" + title + "」尚未接入");
+        nameLabel.setFont(Theme.ui(Font.BOLD, 13));
+        nameLabel.setForeground(Theme.accent());
+        apiLabel = new JLabel("对接接口：" + serviceType.getName());
+        apiLabel.setFont(Theme.mono(11));
+        apiLabel.setForeground(Theme.textMuted());
+        header.add(nameLabel);
+        header.add(apiLabel);
         add(header, BorderLayout.NORTH);
 
-        JTextArea body = new JTextArea();
         body.setEditable(false);
         body.setLineWrap(true);
         body.setWrapStyleWord(true);
         body.setFont(Theme.ui(Font.PLAIN, 12));
-        body.setForeground(Theme.TEXT);
-        body.setBackground(Theme.PANEL_BG);
-        body.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
-        body.setText(
-                (hint == null ? "" : hint + "\n\n")
-                        + "接入方式（由该模块负责人在启动时注册即可，无需改动编辑器代码）：\n\n"
-                        + "    ServiceRegistry.get().register(\n"
-                        + "            " + serviceType.getSimpleName() + ".class,\n"
-                        + "            new 你的实现());\n\n"
-                        + "注册后本面板会自动替换为该模块的界面。");
+        body.setForeground(Theme.text());
+        body.setBackground(Theme.panelBg());
+        body.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+        body.setText((hint == null ? "" : hint + "\n\n")
+                + "接入方式（由该模块负责人在启动时注册即可，无需改动编辑器代码）：\n\n"
+                + "    ServiceRegistry.get().register(\n"
+                + "            " + serviceType.getSimpleName() + ".class,\n"
+                + "            你的实现实例);\n\n"
+                + "注册后本面板会自动替换为该模块的界面。");
         JScrollPane scroll = new JScrollPane(body);
         scroll.setBorder(null);
+        scroll.getViewport().setBackground(Theme.panelBg());
         add(scroll, BorderLayout.CENTER);
-        setPreferredSize(new Dimension(360, 200));
-        setBackground(new Color(0xF7, 0xF8, 0xFA));
+        setPreferredSize(new Dimension(360, 220));
+        setMinimumSize(new Dimension(120, 60));
+    }
+
+    @Override
+    public void applyTheme(boolean dark) {
+        setBackground(Theme.panelBg());
+        header.setBackground(Theme.accentLight());
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.border()),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
+        nameLabel.setForeground(Theme.accent());
+        apiLabel.setForeground(Theme.textMuted());
+        body.setBackground(Theme.panelBg());
+        body.setForeground(Theme.text());
+        body.setCaretColor(Theme.text());
+        for (java.awt.Component child : getComponents()) {
+            if (child instanceof JScrollPane) {
+                ((JScrollPane) child).getViewport().setBackground(Theme.panelBg());
+            }
+        }
+        repaint();
     }
 }

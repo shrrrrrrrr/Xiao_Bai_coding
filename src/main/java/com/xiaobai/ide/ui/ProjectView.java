@@ -34,7 +34,7 @@ import java.util.function.Consumer;
  * IDE 用这个轻量文件树顶上，保证双击打开文件、目录展开等基本操作可用；
  * 一旦对方注册了服务，主窗口会换成对方的组件。</p>
  */
-public final class ProjectView extends JPanel {
+public final class ProjectView extends JPanel implements Themed {
 
     private static final long serialVersionUID = 1L;
 
@@ -236,6 +236,25 @@ public final class ProjectView extends JPanel {
             }
         }
         return null;
+    }
+
+    @Override
+    public void applyTheme(boolean dark) {
+        setBackground(Theme.panelBg());
+        setBorder(Theme.panelBorder());
+        tree.setBackground(dark ? new java.awt.Color(0x3C, 0x3F, 0x41) : java.awt.Color.WHITE);
+        tree.setForeground(Theme.text());
+        title.setForeground(Theme.text());
+        java.awt.Container parent = getParent();
+        if (parent != null) {
+            parent.setBackground(Theme.panelBg());
+        }
+        for (java.awt.Component child : getComponents()) {
+            if (child instanceof JPanel) {
+                child.setBackground(Theme.panelHeader());
+            }
+        }
+        repaint();
     }
 
     /** 树节点数据。 */

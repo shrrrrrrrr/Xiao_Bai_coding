@@ -44,7 +44,7 @@ public final class MarkdownSyncService {
     public MarkdownSyncService(ProjectConfig config) {
         this.config = config;
         this.assets = new AssetStore(config.getAssetsDir(), config.getAssetsRelativePrefix());
-        this.debouncer = new Debouncer(450, new Runnable() {
+        this.debouncer = new Debouncer(200, new Runnable() {
             @Override
             public void run() {
                 syncNow();

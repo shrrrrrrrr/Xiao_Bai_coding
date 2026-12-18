@@ -5,37 +5,51 @@ import com.xiaobai.ide.core.Log;
 import com.xiaobai.ide.core.Settings;
 import com.xiaobai.ide.core.events.Events;
 import com.xiaobai.ide.editor.JavaEditor;
+import com.xiaobai.ide.editor.lang.JavaLexer;
 import com.xiaobai.ide.editor.lang.MagicMarkers;
-import com.xiaobai.ide.editor.lang.TokenType;
+import com.xiaobai.ide.editor.lang.Token;
 
 import javax.swing.SwingUtilities;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
- * 打字触发器：用户在任何位置键入 {@code QQQ} / {@code SSS} / {@code TTT} 时，
- * 立刻把这三个字符替换成对应的注释模板。
+ * 打字触发器：在编辑器里**任意位置**键入 {@code QQQ} / {@code SSS} / {@code TTT}，
+ * 立刻把这三个字符换成对应的注释模板。
  *
- * <p>示例（键入 QQQ 后）：</p>
- * <pre>
- * /*
- * ## Question |
- * *&#47;
- * </pre>
- * <p>光标停在 {@code Question } 之后，用户直接敲数字即可。</p>
- *
- * <p>实现上有三个关键点：</p>
+ * <p>触发规则（这一版刻意放宽了）：</p>
  * <ul>
- *   <li><b>不在字符串里触发</b>：通过词法结果判断光标是否处于字面量中；</li>
- *   <li><b>不在已有块注释里嵌套</b>：已经处于块注释中时只当作普通文字；</li>
- *   <li><b>整体可撤销</b>：替换放在一个 CompoundEdit 里，Ctrl+Z 一次回到 QQQ。</li>
+ *   <li>不限制插入字符数——一次粘贴 {@code QQQ} 也能触发；</li>
+ *   <li>不要求在"代码区"——写在已有注释里、方法里、类外都可以；</li>
+ *   <li><b>只有字符串/字符字面量里不触发</b>（那里 QQQ 是数据，不是语法）；</li>
+ *   <li>前一个字符是标识符字符时不触发（避免把变量名 {@code XQQQ} 拆开）。</li>
  * </ul>
+ *
+ * <p>展开后立刻调用 {@code syncNow()}，保证右侧「实验文档」在同一次事件循环里刷新，
+ * 不需要用户再敲一个字符去"推动"同步。</p>
  */
 public final class MagicTrigger implements JavaEditor.TypingHook {
 
-    private final MarkdownSyncService syncService;
+    private final Supplier<MarkdownSyncService> syncService;
 
     public MagicTrigger(MarkdownSyncService syncService) {
-        this.syncService = syncService;
+        final MarkdownSyncService fixed = syncService;
+        this.syncService = new Supplier<MarkdownSyncService>() {
+            @Override
+            public MarkdownSyncService get() {
+                return fixed;
+            }
+        };
+    }
+
+    /**
+     * 推荐用法：传一个"取当前同步器"的供应商。
+     *
+     * <p>这样在还没打开项目时也可以先装上触发器（只是不写文档），
+     * 打开项目后自动用新的同步器，不需要重新安装钩子。</p>
+     */
+    public MagicTrigger(Supplier<MarkdownSyncService> supplier) {
+        this.syncService = supplier;
     }
 
     @Override
@@ -43,62 +57,58 @@ public final class MagicTrigger implements JavaEditor.TypingHook {
         if (!Settings.get().getBoolean("magic.qqq.enabled", true)) {
             return;
         }
-        if (insertedText == null || insertedText.length() != 1) {
+        if (insertedText == null || insertedText.isEmpty()) {
             return;
         }
-        final char c = insertedText.charAt(0);
-        if (c != 'Q' && c != 'S' && c != 'T') {
+        final char last = insertedText.charAt(insertedText.length() - 1);
+        if (last != 'Q' && last != 'S' && last != 'T') {
             return;
         }
+        // 用"插入区间末尾"而不是 caret：
+        // 粘贴、程序化插入、以及部分输入法上屏时，caret 未必停在插入点之后。
+        final int end = offset + insertedText.length();
         // 文档监听回调里不能直接改文档，投递到 EDT 队列末尾
         SwingUtilities.invokeLater(new Runnable() {
             @Override
             public void run() {
-                tryExpand(editor, c);
+                tryExpand(editor, end);
             }
         });
     }
 
-    private void tryExpand(JavaEditor editor, char lastChar) {
+    private void tryExpand(JavaEditor editor, int approxEnd) {
         String text = editor.getText();
-        int caret = editor.getCaretPosition();
-        if (caret < 3 || text.length() < 3) {
+        // 文档内部可能对换行做过规范化，事件偏移未必与文本严格对齐；
+        // 因此在插入点前后各试一个字符，只要附近出现完整标记就展开。
+        int start = findMarkerStart(text, approxEnd);
+        if (start < 0) {
             return;
         }
-        String marker = text.substring(caret - 3, caret);
+        int caret = start + 3;
+        String marker = text.substring(start, caret);
         String template;
         int caretInTemplate;
-        if ("QQQ".equals(marker) && lastChar == 'Q') {
+        if ("QQQ".equals(marker)) {
             template = MagicMarkers.QQQ_TEMPLATE;
             caretInTemplate = MagicMarkers.QQQ_CARET_IN_TEMPLATE;
-        } else if ("SSS".equals(marker) && lastChar == 'S') {
+        } else if ("SSS".equals(marker)) {
             template = MagicMarkers.SSS_TEMPLATE;
             caretInTemplate = MagicMarkers.SSS_CARET_IN_TEMPLATE;
-        } else if ("TTT".equals(marker) && lastChar == 'T') {
+        } else {
             template = MagicMarkers.TTT_TEMPLATE;
             caretInTemplate = MagicMarkers.TTT_CARET_IN_TEMPLATE;
-        } else {
+        }
+
+        // 前面紧贴标识符字符时不展开（避免把变量名拆开）
+        if (start - 1 >= 0 && Character.isJavaIdentifierPart(text.charAt(start - 1))) {
+            return;
+        }
+        // 只有字符串/字符字面量里不展开；注释里照常展开（这里不再拦）
+        List<Token> tokens = editor.getTokens();
+        if (tokens != null && JavaLexer.inLiteral(tokens, start)) {
             return;
         }
 
-        // 前面紧贴标识符字符时不展开（避免把变量名 XXX 拆开）
-        if (caret - 4 >= 0 && Character.isJavaIdentifierPart(text.charAt(caret - 4))) {
-            return;
-        }
-        // 字符串里不展开
-        List<com.xiaobai.ide.editor.lang.Token> tokens = editor.getTokens();
-        if (tokens != null) {
-            if (com.xiaobai.ide.editor.lang.JavaLexer.inLiteral(tokens, caret - 1)) {
-                return;
-            }
-            // 已经在一个块注释内部时，不重复展开
-            TokenType at = com.xiaobai.ide.editor.lang.JavaLexer.typeAt(tokens, caret - 1);
-            if (at == TokenType.BLOCK_COMMENT || at == TokenType.MAGIC_COMMENT || at == TokenType.JAVADOC) {
-                return;
-            }
-        }
-
-        int start = caret - 3;
         editor.setSuppressHooks(true);
         try {
             editor.beginCompound();
@@ -108,18 +118,35 @@ public final class MagicTrigger implements JavaEditor.TypingHook {
             editor.endCompound();
             editor.setSuppressHooks(false);
         }
-        if (syncService != null) {
-            syncService.requestSync();
+
+        // 立即同步，右侧栏这一刻就应出现小节；不依赖后续按键去触发
+        MarkdownSyncService sync = syncService == null ? null : syncService.get();
+        if (sync != null) {
+            sync.syncNow();
         }
-        EventBus.get().publish(new Events.StatusMessageEvent(
-                marker + " 已展开为" + (marker.charAt(0) == 'Q' ? " Question 小节注释"
-                        : marker.charAt(0) == 'S' ? "“重点难点及解决方案”注释" : "“心得”注释")));
+        String hint = marker.charAt(0) == 'Q' ? " Question 小节注释"
+                : marker.charAt(0) == 'S' ? "“重点难点及解决方案”注释" : "“心得”注释";
+        EventBus.get().publish(new Events.StatusMessageEvent(marker + " 已展开为" + hint));
         Log.info("魔法注释展开: " + marker + " @" + editor.getDisplayName() + ":" + editor.getCaretLine());
     }
 
-    /**
-     * 供菜单/命令调用：手动插入模板（无快捷键时的兜底入口）。
-     */
+    /** 在 end 附近找 QQQ/SSS/TTT 的起始位置；找不到返回 -1。 */
+    private static int findMarkerStart(String text, int end) {
+        int[] deltas = {0, -1, 1, -2, 2, -3, 3};
+        for (int delta : deltas) {
+            int e = end + delta;
+            if (e < 3 || e > text.length()) {
+                continue;
+            }
+            String candidate = text.substring(e - 3, e);
+            if ("QQQ".equals(candidate) || "SSS".equals(candidate) || "TTT".equals(candidate)) {
+                return e - 3;
+            }
+        }
+        return -1;
+    }
+
+    /** 供菜单/命令调用：手动插入模板（无快捷键时的兜底入口）。 */
     public static void insertTemplate(JavaEditor editor, MagicKind kind) {
         String template;
         int caret;

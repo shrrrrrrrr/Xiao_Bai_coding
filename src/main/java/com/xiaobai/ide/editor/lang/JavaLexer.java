@@ -39,6 +39,110 @@ public final class JavaLexer {
 
     /** 词法分析入口。 */
     public static List<Token> tokenize(String text) {
+        List<Token> tokens = tokenizeRaw(text);
+        classifyIdentifiers(text, tokens);
+        return tokens;
+    }
+
+    /**
+     * 语义着色：给标识符再分一层"类名 / 方法 / 字段 / 常量"。
+     *
+     * <p>真正的 IDEA 靠 PSI 与索引做这件事；这里用<b>局部上下文</b>近似，
+     * 覆盖课程代码里 90% 的情况：</p>
+     * <ul>
+     *   <li>{@code class X} / {@code new X} / {@code extends X} → 类名；</li>
+     *   <li>{@code foo(} → 方法；</li>
+     *   <li>{@code .foo} → 字段（成员访问）；</li>
+     *   <li>{@code MAX_SIZE} → 常量；</li>
+     *   <li>首字母大写 → 大概率是类型，按类名着色。</li>
+     * </ul>
+     *
+     * <p>这样就足以让高亮从"关键字+字符串+注释"三色，变成接近 IDEA 的丰富配色。</p>
+     */
+    private static void classifyIdentifiers(String text, List<Token> tokens) {
+        for (int i = 0; i < tokens.size(); i++) {
+            Token token = tokens.get(i);
+            if (token.type != TokenType.IDENTIFIER) {
+                continue;
+            }
+            String word = text.substring(token.start, token.end);
+            if (word.isEmpty()) {
+                continue;
+            }
+            // 常量：全大写（允许数字与下划线）
+            if (isConstantName(word)) {
+                tokens.set(i, new Token(TokenType.CONSTANT, token.start, token.end));
+                continue;
+            }
+            int prev = previousMeaningful(tokens, i);
+            int next = nextMeaningful(tokens, i);
+            String prevWord = prev < 0 ? "" : text.substring(tokens.get(prev).start, tokens.get(prev).end);
+            char nextChar = next < 0 ? '\0' : text.charAt(tokens.get(next).start);
+
+            boolean declarationKeyword = "class".equals(prevWord) || "interface".equals(prevWord)
+                    || "enum".equals(prevWord) || "record".equals(prevWord) || "new".equals(prevWord)
+                    || "extends".equals(prevWord) || "implements".equals(prevWord) || "throws".equals(prevWord)
+                    || "instanceof".equals(prevWord);
+            if (declarationKeyword) {
+                tokens.set(i, new Token(TokenType.CLASS_NAME, token.start, token.end));
+                continue;
+            }
+            boolean afterDot = prev >= 0 && text.charAt(tokens.get(prev).start) == '.';
+            if (afterDot) {
+                // obj.method( → 方法；obj.field → 字段
+                tokens.set(i, new Token(nextChar == '(' ? TokenType.METHOD : TokenType.FIELD,
+                        token.start, token.end));
+                continue;
+            }
+            if (nextChar == '(') {
+                tokens.set(i, new Token(TokenType.METHOD, token.start, token.end));
+                continue;
+            }
+            if (Character.isUpperCase(word.charAt(0)) && word.length() > 1
+                    && !word.equals(word.toUpperCase())) {
+                tokens.set(i, new Token(TokenType.CLASS_NAME, token.start, token.end));
+            }
+        }
+    }
+
+    private static boolean isConstantName(String word) {
+        if (word.length() < 3) {
+            return false;
+        }
+        boolean hasLetter = false;
+        for (int i = 0; i < word.length(); i++) {
+            char c = word.charAt(i);
+            if (Character.isLowerCase(c)) {
+                return false;
+            }
+            if (Character.isLetter(c)) {
+                hasLetter = true;
+            } else if (c != '_' && c != '$' && !Character.isDigit(c)) {
+                return false;
+            }
+        }
+        return hasLetter;
+    }
+
+    private static int previousMeaningful(List<Token> tokens, int index) {
+        for (int i = index - 1; i >= 0; i--) {
+            if (tokens.get(i).type != TokenType.WHITESPACE) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int nextMeaningful(List<Token> tokens, int index) {
+        for (int i = index + 1; i < tokens.size(); i++) {
+            if (tokens.get(i).type != TokenType.WHITESPACE) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static List<Token> tokenizeRaw(String text) {
         List<Token> tokens = new ArrayList<Token>(Math.max(16, text.length() / 4));
         int n = text.length();
         int i = 0;

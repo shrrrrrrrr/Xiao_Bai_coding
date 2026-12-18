@@ -45,7 +45,7 @@ import java.util.List;
  *
  * <p>文字框可手工微调，避免"AI 写得不合适只能重来"。</p>
  */
-public final class ReportPanel extends JPanel {
+public final class ReportPanel extends JPanel implements Themed {
 
     private static final long serialVersionUID = 1L;
 
@@ -331,5 +331,34 @@ public final class ReportPanel extends JPanel {
         if (isShowing()) {
             extract();
         }
+    }
+
+    @Override
+    public void applyTheme(boolean dark) {
+        setBackground(Theme.panelBg());
+        java.awt.Color fieldBg = dark ? new java.awt.Color(0x2B, 0x2B, 0x2B) : java.awt.Color.WHITE;
+        for (JTextArea area : new JTextArea[]{difficultyArea, summaryArea}) {
+            area.setBackground(fieldBg);
+            area.setForeground(Theme.text());
+            area.setCaretColor(Theme.text());
+            area.setSelectionColor(Theme.accentLight());
+        }
+        for (JLabel label : new JLabel[]{statusLabel, sourceLabel}) {
+            label.setForeground(Theme.textMuted());
+        }
+        for (JButton button : new JButton[]{extractButton, aiButton, writeButton, openButton}) {
+            Theme.styleButton(button);
+        }
+        for (java.awt.Component child : getComponents()) {
+            if (child instanceof JPanel) {
+                child.setBackground(Theme.panelHeader());
+                for (java.awt.Component grand : ((JPanel) child).getComponents()) {
+                    if (grand instanceof JPanel) {
+                        grand.setBackground(Theme.panelBg());
+                    }
+                }
+            }
+        }
+        repaint();
     }
 }

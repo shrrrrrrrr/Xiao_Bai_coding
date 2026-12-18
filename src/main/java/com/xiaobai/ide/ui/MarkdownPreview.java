@@ -14,6 +14,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -34,7 +35,7 @@ import java.util.List;
  * <p>当负责 Markdown 编辑器的同学接入 {@code MarkdownViewService} 后，
  * 主窗口会换成对方的组件，这里作为对照/兜底保留。</p>
  */
-public final class MarkdownPreview extends JPanel {
+public final class MarkdownPreview extends JPanel implements Themed {
 
     private static final long serialVersionUID = 1L;
 
@@ -42,6 +43,8 @@ public final class MarkdownPreview extends JPanel {
     private final JTextArea source = new JTextArea();
     private final JTabbedPane inner = new JTabbedPane();
     private final JLabel info = new JLabel("尚未同步");
+    private JPanel headerPanel;
+    private JPanel footerPanel;
     private ProjectConfig config;
     private String lastMarkdown = "";
 
@@ -50,7 +53,8 @@ public final class MarkdownPreview extends JPanel {
         setBackground(Theme.PANEL_BG);
 
         JPanel header = new JPanel(new BorderLayout());
-        header.setBackground(Theme.PANEL_HEADER);
+        headerPanel = header;
+        header.setBackground(Theme.panelHeader());
         header.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 6));
         JLabel title = new JLabel("实验文档（Markdown）");
         title.setFont(Theme.ui(Font.BOLD, 12));
@@ -75,6 +79,7 @@ public final class MarkdownPreview extends JPanel {
         add(inner, BorderLayout.CENTER);
 
         JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 3));
+        footerPanel = footer;
         footer.setBackground(Theme.PANEL_BG);
         footer.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER));
         JButton open = new JButton("用外部编辑器打开");
@@ -159,17 +164,30 @@ public final class MarkdownPreview extends JPanel {
 
     /** 极简 Markdown 渲染（标题、引用、图片、段落、粗体）。 */
     private String toHtml(String markdown) {
+        boolean dark = com.xiaobai.ide.editor.theme.EditorTheme.current().dark;
+        String bodyBg = dark ? "#2B2B2B" : "#FBFBFB";
+        String fg = dark ? "#C9D1D9" : "#1F2328";
+        String h1 = dark ? "#8FB8E8" : "#1B3A66";
+        String h2 = dark ? "#7EA6D9" : "#2C5D9E";
+        String lineColor = dark ? "#3E4245" : "#DDE3EA";
+        String quoteBg = dark ? "#323639" : "#F1F5FA";
+        String quoteFg = dark ? "#B8C2CC" : "#33475B";
+        String codeBg = dark ? "#3A3D40" : "#F2F3F5";
+
         StringBuilder sb = new StringBuilder();
         sb.append("<html><head><style>");
-        sb.append("body{font-family:'Microsoft YaHei UI',sans-serif;font-size:13px;color:#1F2328;");
-        sb.append("background:#FBFBFB;margin:10px 14px;}");
-        sb.append("h1{font-size:19px;margin:4px 0 12px 0;color:#1B3A66;}");
-        sb.append("h2{font-size:15px;margin:18px 0 8px 0;color:#2C5D9E;border-bottom:1px solid #DDE3EA;padding-bottom:3px;}");
-        sb.append("blockquote{margin:6px 0;padding:8px 12px;background:#F1F5FA;border-left:3px solid #9DBBE0;color:#33475B;}");
+        sb.append("body{font-family:'Microsoft YaHei UI',sans-serif;font-size:13px;color:").append(fg).append(';');
+        sb.append("background:").append(bodyBg).append(";margin:10px 14px;}");
+        sb.append("h1{font-size:19px;margin:4px 0 12px 0;color:").append(h1).append(";}");
+        sb.append("h2{font-size:15px;margin:18px 0 8px 0;color:").append(h2)
+                .append(";border-bottom:1px solid ").append(lineColor).append(";padding-bottom:3px;}");
+        sb.append("blockquote{margin:6px 0;padding:8px 12px;background:").append(quoteBg)
+                .append(";border-left:3px solid ").append(h2).append(";color:").append(quoteFg).append(";}");
         sb.append("blockquote p{margin:2px 0;}");
         sb.append("p{margin:6px 0;line-height:1.7;}");
-        sb.append("img{max-width:100%;border:1px solid #DDE3EA;margin:6px 0;}");
-        sb.append("code{background:#F2F3F5;padding:1px 4px;border-radius:3px;font-family:Consolas,monospace;}");
+        sb.append("img{max-width:100%;border:1px solid ").append(lineColor).append(";margin:6px 0;}");
+        sb.append("code{background:").append(codeBg).append(";padding:1px 4px;border-radius:3px;");
+        sb.append("font-family:Consolas,monospace;}");
         sb.append("</style></head><body>");
 
         List<String> lines = com.xiaobai.ide.core.Texts.splitLines(markdown);
@@ -280,5 +298,48 @@ public final class MarkdownPreview extends JPanel {
     /** 用 BoxLayout 时的对齐。 */
     public void setVertical() {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+    }
+
+    @Override
+    public void applyTheme(boolean dark) {
+        setBackground(Theme.panelBg());
+        viewer.setBackground(dark ? Theme.DARK_EDITOR_BG : Theme.EDITOR_BG);
+        source.setBackground(dark ? Theme.DARK_EDITOR_BG : Color.WHITE);
+        source.setForeground(Theme.text());
+        source.setCaretColor(Theme.text());
+        info.setForeground(Theme.textMuted());
+        inner.setBackground(Theme.panelBg());
+        inner.setForeground(Theme.text());
+        if (headerPanel != null) {
+            headerPanel.setOpaque(true);
+            headerPanel.setBackground(Theme.panelHeader());
+        }
+        if (footerPanel != null) {
+            footerPanel.setOpaque(true);
+            footerPanel.setBackground(Theme.panelBg());
+        }
+        for (java.awt.Component child : getComponents()) {
+            // 头部与底部是普通 JPanel，必须显式设色并保持不透明，
+            // 否则在深色下会残留构造时的浅色。
+            if (child instanceof javax.swing.JComponent) {
+                javax.swing.JComponent jc = (javax.swing.JComponent) child;
+                jc.setOpaque(true);
+                jc.setBackground(Theme.panelHeader());
+            }
+            if (child instanceof java.awt.Container) {
+                for (java.awt.Component grand : ((java.awt.Container) child).getComponents()) {
+                    if (grand instanceof javax.swing.JButton) {
+                        Theme.styleButton((javax.swing.JButton) grand);
+                    } else if (grand instanceof javax.swing.JLabel) {
+                        grand.setForeground(Theme.text());
+                    }
+                }
+            }
+        }
+        // 重新渲染，让内嵌 HTML 的配色跟随主题
+        if (!lastMarkdown.isEmpty()) {
+            render(lastMarkdown);
+        }
+        repaint();
     }
 }

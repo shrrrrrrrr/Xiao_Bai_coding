@@ -217,3 +217,88 @@ UML 源文件在 `docs/uml/`，全部为 PlantUML 文本，可直接在 IDEA 插
 - **不做**代码折叠与 Git 集成，这两块工作量大、演示价值低于魔法注释；
 - **Markdown 正文以 Java 注释为唯一来源**，在 Markdown 编辑器里手改的正文会在下次同步时被覆盖（抬头不受影响）；
 - `DocxTemplate` 按"标签在行首单元格、无嵌套表格"的假设工作，换模板时需要满足这一前提。
+---
+
+## 9. 第二轮迭代：把"能跑"打磨成"能演示"
+
+第一版功能齐全但体验粗糙，第二轮针对真实使用反馈做了 8 项修复。这一节按"问题 → 根因 → 设计"记录，答辩时可以直接讲"我们是怎么定位 bug 的"。
+
+### 9.1 快捷键全部失效
+
+- **现象**：菜单能点，但 `Ctrl+C`、`Ctrl+F`、`Ctrl+/` 全无反应。
+- **根因**：`KeymapManager` 写好了却**从未被调用**，动作表里的键位没有装进组件的 `InputMap`。
+- **修复**：`JavaEditor` 构造时 `KeymapManager.bind(this)`，把 `ActionRegistry` 中所有带键位的动作一次性绑定。
+- **设计点**：动作表是唯一数据源（命令模式），菜单、工具栏、快捷键、`Ctrl+Shift+A` 共用，因此"绑定一次"就能全部生效。
+
+### 9.2 连复制粘贴都失效
+
+- **现象**：`Ctrl+C` / `Ctrl+V` 完全无作用。
+- **根因**：为了支持"粘贴图片到 Question 小节"，给编辑器装了自定义 `TransferHandler`。而 `JTextComponent.copy()` 内部走 `getTransferHandler().exportToClipboard(...)`，自定义实现的 `createTransferable()` 返回 `null`，把**文本剪贴板**一起废掉了。
+- **修复**：删除自定义 `TransferHandler`，改为覆写 `paste()`：先探测剪贴板里有没有图片，有则交给 `ImagePasteHook`，否则 `super.paste()`。
+- **设计点**：**扩展点不应该改变原有语义**。正确做法是"在默认行为前后加钩子"，而不是"替换默认行为"。
+
+### 9.3 分隔条拖不动、拖动卡顿
+
+- **现象**：左右拖动分栏几乎没反应，偶尔卡住。
+- **根因**有两个：
+  1. `JavaEditor.getPreferredSize()` 返回 `super.getPreferredSize()`，对长文件会得到几千像素的首选宽度，`JSplitPane` 每次布局都按它重算；
+  2. 三个 `JSplitPane` 都用了 `setContinuousLayout(false)`（默认），拖动时只画一条线，松手才重排，观感像"拖不动"；且分隔条只有 5px，很难抓住。
+- **修复**：编辑器首选尺寸固定为 560×320（并给出 80×40 的最小尺寸）；三个 split 统一 `setContinuousLayout(true)`、`setDividerSize(9)`；`Theme` 里也把 `SplitPane.dividerSize` 调到 9。
+- **设计点**：`getPreferredSize()` 是"建议尺寸"而不是"内容尺寸"，容器型组件必须给稳定值，否则布局会抖。
+
+### 9.4 QQQ 有时不触发
+
+- **现象**：在注释里、粘贴 `QQQ`、或在某些位置输入时不展开。
+- **根因**：早期实现有三条过严的守卫——① 只接受"一次插入 1 个字符"；② 已在块注释内就不展开；③ 依赖 `caret` 作为插入点。
+- **修复**：
+  - 接受任意长度的插入（粘贴 `QQQ` 也展开）；
+  - 只保留一条守卫：**字符串/字符字面量里不展开**（那里 `QQQ` 是数据）；
+  - 用"插入事件的区间末尾"定位，并在其前后各试 1~3 个字符（`findMarkerStart`），不再信任单一偏移。
+- **设计点**：输入法、粘贴、程序化插入都会让 `caret` 与插入点不一致；**用事件数据而不是全局状态**定位更可靠。
+
+### 9.5 QQQ 内容不出现在右侧栏
+
+- **现象**：敲完 `QQQ` 并输入题号，右侧"实验文档"仍是空的。
+- **根因**两个：
+  1. `SourceProvider` 只收集**已保存到磁盘**的文件，`Ctrl+N` 新建的未命名缓冲区被跳过；
+  2. 同步靠 450ms 防抖，用户不继续输入就不会触发。
+- **修复**：未命名缓冲区也参与同步（`Snapshot(null, text, true)`，解析器支持 `file == null`）；展开后直接 `syncNow()`；防抖从 450ms 降到 200ms。
+
+### 9.6 图标是手绘的，形状不对
+
+- **修复**：改为**内嵌 Ant Design 官方图标数据**。`tools/` 里没有引入 npm，而是把 `@ant-design/icons-svg`（MIT）的 `outlined` 系列导出成 `AntIcons.DATA`（名称 + viewBox + path），再用自写的 `SvgPath` 解析成 `Path2D` 渲染。
+- **技术点**：SVG 的 `A`（椭圆弧）指令 Java2D 没有对应 API，按 W3C 规范把端点参数转成中心参数，再用 `Arc2D` 的扁平化近似（每 90° 一段三次贝塞尔）。
+- **收益**：形状与 ant.design 完全一致、矢量缩放清晰、零运行时依赖；深色主题下按 HSB 提高亮度，保证对比度。
+
+### 9.7 深浅主题只切了代码区
+
+- **现象**：切换主题后菜单、工具栏、标签页、侧栏仍是浅色。
+- **根因**三层：
+  1. `Theme.refreshTree` 里写成 `if (root instanceof JComponent) updateComponentTreeUI(root)`，而 `JFrame` **不是** `JComponent`，整窗 UI 委托从未刷新；
+  2. Windows 的 System L&F 会用自己的渐变绘制菜单栏、标签页、滚动条、按钮，**忽略 `UIManager` 配色**；
+  3. 侧栏是在主题初始化**之后**才创建的，没收到 `applyTheme` 回调。
+- **修复**：
+  - `refreshTree` 改用 `SwingUtilities.updateComponentTreeUI(Component)`；
+  - 新增 `Themed` 接口 + 组件树遍历，自绘面板逐个回调；
+  - 新增 `FlatTabbedPaneUI`、`FlatScrollBarUI`（自绘标签与滚动条），菜单栏换 `BasicMenuBarUI`，按钮换 `BasicButtonUI`；
+  - 动态创建的侧栏在 `openProject` 后补一次 `Theme.refreshTree(sidebar, ...)`。
+- **设计点**：**主题是一个横切关注点**，靠"每个组件自己读颜色"不可维护；这里用"UIManager 提供默认值 + Themed 提供覆盖"两级机制。
+
+### 9.8 语法高亮不如 IDEA 丰富
+
+- **修复**：在词法分析后加一层**语义着色**（`classifyIdentifiers`），用局部上下文把标识符细分为类名/方法/字段/常量：
+  - `class X`、`new X`、`extends X` → 类名；
+  - `foo(`、`.foo(` → 方法；
+  - `.foo` → 字段；
+  - `MAX_SIZE` → 常量（斜体）。
+- **配色**照 IDEA Light / Darcula 默认值：方法 `#00627A` / `#FFC66D`，字段与常量 `#871094` / `#9876AA`，类名 `#000000` / `#A9B7C6`。
+- **取舍**：真正的 IDEA 靠 PSI + 索引做类型解析；这里用上下文近似，覆盖课程代码 90% 的场景，成本只有一个 O(n) 遍历。
+
+### 9.9 工程化：把验证工具留下来
+
+`tools/` 下保留两个可复用的自检工具（`tools.bat` 调用）：
+
+| 工具 | 作用 |
+|---|---|
+| `tools/UiSnapshot.java` | 离屏渲染主窗口，输出 `build/snapshots/ui-light.png` 与 `ui-dark.png`；不依赖窗口是否在最前，答辩出图稳定 |
+| `tools/MagicFlowCheck.java` | 真实往编辑器插入 `QQQ`，断言"展开成注释 + 文档出现小节 + 同步计数 > 0"，覆盖单元测试碰不到的 Swing 事件链 |

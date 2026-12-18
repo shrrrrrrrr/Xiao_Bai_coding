@@ -136,8 +136,9 @@ public class JavaEditor extends JTextPane {
         installDocumentListener();
         installCaretListener();
         installUndo();
-        installTransferHandler();
         installTypingBehavior();
+        // 关键：把动作表里的快捷键真正装到本组件上（菜单/工具栏/快捷键同一份数据）
+        KeymapManager.bind(this);
 
         setText(content == null ? "" : Texts.normalizeNewlines(content));
         applyTabStops();
@@ -146,6 +147,34 @@ public class JavaEditor extends JTextPane {
         updateCurrentLineHighlight();
         updateGutterFont();
         ToolTipManager.sharedInstance().registerComponent(this);
+    }
+
+    /**
+     * 粘贴：剪贴板里是图片且光标在 QQQ 小节内时，交给魔法注释模块处理；
+     * 否则走 Swing 默认粘贴（保证文字复制粘贴永远可用）。
+     *
+     * <p>早期版本用自定义 {@code TransferHandler} 拦截图片，结果把默认的
+     * 文本 transferable 覆盖掉了，导致 Ctrl+C / Ctrl+V 完全失效——这里改成
+     * 只在 {@code paste()} 里先探一下剪贴板，安全得多。</p>
+     */
+    @Override
+    public void paste() {
+        if (imagePasteHook != null) {
+            try {
+                java.awt.datatransfer.Transferable transferable = java.awt.Toolkit.getDefaultToolkit()
+                        .getSystemClipboard().getContents(null);
+                if (transferable != null
+                        && transferable.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.imageFlavor)) {
+                    Object data = transferable.getTransferData(java.awt.datatransfer.DataFlavor.imageFlavor);
+                    if (data instanceof java.awt.Image && imagePasteHook.onImagePasted(this, (java.awt.Image) data)) {
+                        return;
+                    }
+                }
+            } catch (Exception e) {
+                Log.warn("读取剪贴板图片失败: " + e.getMessage());
+            }
+        }
+        super.paste();
     }
 
     // ------------------------------------------------------------------ 外观
@@ -459,14 +488,19 @@ public class JavaEditor extends JTextPane {
         }
         try {
             Document doc = getDocument();
-            if (end > start) {
-                doc.remove(start, end - start);
+            // 防御性收敛：调用方可能持有"稍早"的偏移（例如在文档监听回调里计算），
+            // 这里统一夹到当前文档范围内，避免 Invalid remove / bad position。
+            int length = doc.getLength();
+            int safeStart = Math.max(0, Math.min(start, length));
+            int safeEnd = Math.max(safeStart, Math.min(end, length));
+            if (safeEnd > safeStart) {
+                doc.remove(safeStart, safeEnd - safeStart);
             }
             if (text != null && !text.isEmpty()) {
-                doc.insertString(start, text, null);
+                doc.insertString(safeStart, text, null);
             }
-            int caret = start + (text == null ? 0 : text.length());
-            setCaretPosition(Math.min(caret, doc.getLength()));
+            int caret = safeStart + (text == null ? 0 : text.length());
+            setCaretPosition(Math.max(0, Math.min(caret, doc.getLength())));
         } catch (BadLocationException e) {
             Log.warn("编辑失败: " + e.getMessage());
         } finally {
@@ -542,36 +576,9 @@ public class JavaEditor extends JTextPane {
     }
 
     // ------------------------------------------------------------------ 粘贴图片
-
-    private void installTransferHandler() {
-        setTransferHandler(new TransferHandler() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public boolean canImport(TransferSupport support) {
-                if (support.isDataFlavorSupported(DataFlavor.imageFlavor)) {
-                    return true;
-                }
-                return super.canImport(support);
-            }
-
-            @Override
-            public boolean importData(TransferSupport support) {
-                if (support.isDataFlavorSupported(DataFlavor.imageFlavor) && imagePasteHook != null) {
-                    try {
-                        Transferable t = support.getTransferable();
-                        Object data = t.getTransferData(DataFlavor.imageFlavor);
-                        if (data instanceof java.awt.Image) {
-                            return imagePasteHook.onImagePasted(JavaEditor.this, (java.awt.Image) data);
-                        }
-                    } catch (Exception e) {
-                        Log.warn("粘贴图片失败: " + e.getMessage());
-                    }
-                }
-                return super.importData(support);
-            }
-        });
-    }
+    // 说明：不再覆盖 TransferHandler。曾经用自定义 TransferHandler 拦截图片粘贴，
+    // 结果 createTransferable 返回 null，Ctrl+C / Ctrl+V 全部失效。
+    // 现在图片粘贴在 paste() 里先行探测，文字粘贴完全交给 Swing 默认实现。
 
     // ------------------------------------------------------------------ 工具提示
 
@@ -667,9 +674,22 @@ public class JavaEditor extends JTextPane {
 
     // ------------------------------------------------------------------ 尺寸
 
+    /**
+     * 固定首选尺寸，避免 JSplitPane 按"整篇文本宽度"反复重算布局。
+     *
+     * <p>之前返回 {@code super.getPreferredSize()}，一个 500 行的文件会得到
+     * 几千像素的首选宽度，拖动分隔条时布局不断重算，表现为卡顿甚至拖不动。</p>
+     */
     @Override
     public Dimension getPreferredSize() {
-        Dimension d = super.getPreferredSize();
-        return new Dimension(Math.max(d.width, 200), d.height);
+        if (isPreferredSizeSet()) {
+            return super.getPreferredSize();
+        }
+        return new Dimension(560, 320);
+    }
+
+    @Override
+    public Dimension getMinimumSize() {
+        return new Dimension(80, 40);
     }
 }
