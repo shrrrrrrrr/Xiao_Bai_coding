@@ -69,7 +69,9 @@ public final class SyntaxHighlighter {
                     StyleConstants.setItalic(attrs, true);
                     break;
                 case MAGIC_COMMENT:
-                    StyleConstants.setBackground(attrs, theme.magicBackground);
+                    if (!Boolean.getBoolean("xb.nomagicbg")) {
+                        StyleConstants.setBackground(attrs, theme.magicBackground);
+                    }
                     break;
                 default:
                     break;
@@ -92,6 +94,10 @@ public final class SyntaxHighlighter {
             return;
         }
         tokens = JavaLexer.tokenize(text);
+        if (Boolean.getBoolean("xb.nohl")) {
+            // 诊断开关：完全不上色，用于判断"文字不显示"是否由属性引起
+            return;
+        }
         // 先整体重置为默认样式，再按 token 上色；重置范围覆盖全文，避免残留旧属性
         SimpleAttributeSet base = new SimpleAttributeSet();
         StyleConstants.setForeground(base, theme.foreground);

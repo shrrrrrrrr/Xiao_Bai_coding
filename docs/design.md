@@ -302,3 +302,10 @@ UML 源文件在 `docs/uml/`，全部为 PlantUML 文本，可直接在 IDEA 插
 |---|---|
 | `tools/UiSnapshot.java` | 离屏渲染主窗口，输出 `build/snapshots/ui-light.png` 与 `ui-dark.png`；不依赖窗口是否在最前，答辩出图稳定 |
 | `tools/MagicFlowCheck.java` | 真实往编辑器插入 `QQQ`，断言"展开成注释 + 文档出现小节 + 同步计数 > 0"，覆盖单元测试碰不到的 Swing 事件链 |
+### 9.10 第 16 行以下不显示（回归修复）
+
+- **现象**：打开任意较长文件，只显示到第 16 行左右，下面一片空白；状态栏却显示“89 行 / 2182 字符”，说明**数据没丢，是渲染被截断**。
+- **排查**：加两个诊断开关（`-Dxb.nohl` 关闭高亮、`-Dxb.nomagicbg` 关闭魔法注释底色），配合 `tools/RenderProbe` 离屏渲染逐项排除——关掉高亮后仍然截断，说明与字符属性无关。
+- **根因**：上一轮为了“分隔条不卡顿”，把 `JavaEditor.getPreferredSize()` 固定成 560×320。`JTextPane` 的视图高度直接取自 `getPreferredSize()`，于是文本只排版 320px（约 17 行），**而且滚动条失效**。
+- **正确做法**：`JTextPane` 实现了 `Scrollable`，`JScrollPane` 的首选尺寸应来自 `getPreferredScrollableViewportSize()`。改在后者上返回 560×320，文本视图高度仍然跟随内容增长，滚动条恢复正常，分隔条也依旧稳定。
+- **教训**：`getPreferredSize()` 是“这个组件想占多大”，对可滚动文本来说必须随内容增长；想只约束“容器建议尺寸”，要改 `getPreferredScrollableViewportSize()`。

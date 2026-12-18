@@ -100,6 +100,11 @@ public final class StatusBar extends JPanel implements Themed {
         fileLabel.setText(editor.getDisplayName());
         indentLabel.setText("空格: " + editor.getTabSize());
         positionLabel.setText("行 " + editor.getCaretLine() + ", 列 " + editor.getCaretColumn());
+        // 行数/字符数：用于快速判断"内容是不是真的少了"，
+        // 而不是渲染没刷新（曾经出现过整片不发光的疑似截断）
+        int lines = com.xiaobai.ide.core.Texts.lineCount(editor.getText());
+        int chars = editor.getDocument().getLength();
+        fileLabel.setText(editor.getDisplayName() + "  " + lines + " 行 / " + chars + " 字符");
     }
 
     /** 魔法注释统计。 */

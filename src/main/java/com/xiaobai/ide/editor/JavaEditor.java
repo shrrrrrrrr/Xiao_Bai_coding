@@ -142,6 +142,8 @@ public class JavaEditor extends JTextPane {
 
         setText(content == null ? "" : Texts.normalizeNewlines(content));
         applyTabStops();
+        // 打开文件时光标应在开头，否则会直接滚到文末
+        setCaretPosition(0);
         this.dirty = false;
         rehighlight();
         updateCurrentLineHighlight();
@@ -344,6 +346,9 @@ public class JavaEditor extends JTextPane {
     /** 立即执行一次高亮（不等防抖）。 */
     public void rehighlight() {
         highlighter.highlight();
+        // 属性是整段替换的，部分平台只会重绘变化区域，
+        // 极端情况下表现为"下面一半文字不刷新"，这里主动整块重绘一次。
+        repaint();
     }
 
     public List<Token> getTokens() {
@@ -381,12 +386,18 @@ public class JavaEditor extends JTextPane {
             }
             String text = getText();
             int caret = getCaretPosition();
-            int start = Texts.lineStartOffset(text, caret);
-            int end = Texts.lineEndOffset(text, Math.min(caret + 1, text.length()));
+            // 注意：这里必须传"行号"，不是偏移量。
+            // 早期版本写成 lineEndOffset(text, caret + 1)，把偏移当行号，
+            // 结果高亮一直延伸到文件末尾，把下面的代码整片刷成近白色（看起来像"内容没显示"）。
+            int line = Texts.lineOfOffset(text, caret);
+            int start = Texts.lineStartOffset(text, line);
+            int end = Texts.lineEndOffset(text, line);
             if (end <= start) {
                 end = Math.min(getDocument().getLength(), start + 1);
             }
-            currentLineTag = h.addHighlight(start, Math.max(start + 1, end), currentLinePainter);
+            if (end > start) {
+                currentLineTag = h.addHighlight(start, end, currentLinePainter);
+            }
         } catch (BadLocationException ignored) {
             // 文档正在变化，忽略
         } catch (RuntimeException ignored) {
@@ -651,14 +662,15 @@ public class JavaEditor extends JTextPane {
         public void paint(Graphics g, int p0, int p1, Shape bounds, JTextComponent c) {
             try {
                 Rectangle r0 = c.modelToView(p0);
-                Rectangle r1 = c.modelToView(p1);
                 if (r0 == null) {
                     return;
                 }
-                int width = c.getWidth() - c.getInsets().right;
+                // 只画"一行"的高度：即使 p0/p1 跨行（例如空行给出 +1 的冗余），
+                // 也绝不向下方多刷，避免盖住后续代码。
+                int lineHeight = c.getFontMetrics(c.getFont()).getHeight();
+                int width = Math.max(0, c.getWidth() - c.getInsets().right);
                 g.setColor(getColor());
-                g.fillRect(0, r0.y, Math.max(width, 0), Math.max(c.getFontMetrics(c.getFont()).getHeight(),
-                        r1 != null ? r1.y - r0.y : r0.height));
+                g.fillRect(0, r0.y, width, lineHeight);
             } catch (BadLocationException ignored) {
                 // 忽略
             }
@@ -675,16 +687,18 @@ public class JavaEditor extends JTextPane {
     // ------------------------------------------------------------------ 尺寸
 
     /**
-     * 固定首选尺寸，避免 JSplitPane 按"整篇文本宽度"反复重算布局。
+     * 给滚动面板一个稳定的"建议视口尺寸"。
      *
-     * <p>之前返回 {@code super.getPreferredSize()}，一个 500 行的文件会得到
-     * 几千像素的首选宽度，拖动分隔条时布局不断重算，表现为卡顿甚至拖不动。</p>
+     * <p>这是解决"分隔条被超长文本撑得拖不动"的<b>正确</b>位置：
+     * {@link JTextPane} 实现了 {@link javax.swing.Scrollable}，
+     * {@code JScrollPane} 的首选尺寸来自本方法，而不是 {@code getPreferredSize()}。</p>
+     *
+     * <p>反例（曾经踩过）：把 {@code getPreferredSize()} 固定成 560×320，
+     * 会让文本视图高度只有 320px —— 只排版到十几行，下面的内容既不显示也不能滚动，
+     * 表现为"第 16 行以下全空白"。</p>
      */
     @Override
-    public Dimension getPreferredSize() {
-        if (isPreferredSizeSet()) {
-            return super.getPreferredSize();
-        }
+    public Dimension getPreferredScrollableViewportSize() {
         return new Dimension(560, 320);
     }
 
